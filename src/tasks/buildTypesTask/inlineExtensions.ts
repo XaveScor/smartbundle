@@ -63,13 +63,15 @@ export function inlineExtensions(
   specifiers: readonly Specifier[],
   extension: DeclarationExtension,
   fileExists: FileExists,
+  aliases?: ReadonlyMap<string, string>,
 ) {
   const imports: string[] = [];
   const parts: string[] = [];
   let offset = 0;
 
   for (const { text, start, end } of specifiers) {
-    const updated = updateSpecifier(text, extension, fileExists);
+    const target = aliases?.get(text) ?? text;
+    const updated = updateSpecifier(target, extension, fileExists);
     imports.push(updated);
     if (updated === text) continue;
     parts.push(content.slice(offset, start), JSON.stringify(updated));

@@ -18,6 +18,7 @@ This guide explains the required configuration and why certain constraints exist
 - [SmartBundle-specific Fields](#smartbundle-specific-fields)
 - [Files](#files)
 - [Exports](#exports)
+- [Internal Imports](#internal-imports)
 
 ## Banned Fields
 
@@ -80,7 +81,7 @@ Root README, LICENSE/LICENCE, and COPYING files are copied automatically and do 
 
 ## Exports
 
-The `exports` field defines the package’s entry points for SmartBundle’s ESM-only output. This field is automatically regenerated during bundling. It can be defined using either a simple string path or an object notation for subpath mappings.
+The `exports` field defines the source entry points of the package. SmartBundle regenerates its targets for the built package, producing ESM and CommonJS from ESM sources.
 
 ### Overview
 
@@ -94,14 +95,11 @@ The `exports` field defines the package’s entry points for SmartBundle’s ESM
 
 For more information, see the [Node.js Documentation: Package Exports](https://nodejs.org/api/packages.html#exports).
 
-> [!IMPORTANT]  
-> SmartBundle supports only direct string mappings in the exports field. Conditional keys (such as "import" or "require") and glob patterns (e.g. "\*\*") are not supported.
-
-Export keys must be `.` or start with `./`. Targets must start with `./`, stay inside the package, and point to an existing file.
+Public export keys must be `.` or start with `./`. File targets must start with `./`, stay inside the package, and point to an existing file.
 
 ### Raw Exports
 
-Exports ending in `.js`, `.mjs`, `.jsx`, `.ts`, or `.tsx` are code entry points and are compiled. Every other export target is copied byte-for-byte and emitted as a direct string mapping in the generated `package.json`.
+Exports ending in `.js`, `.mjs`, `.jsx`, `.ts`, or `.tsx` are code entry points and are compiled. Declaration files (`.d.ts`, `.d.cts`, `.d.mts`) and other raw assets are copied byte-for-byte. `.cjs`, `.mts`, and `.cts` source entry points are not supported.
 
 ```json5
 {
@@ -199,4 +197,57 @@ const mainPkg = require("your-package");
 mainPkg.default();
 ```
 
-For additional TypeScript-related setup and best practices, please refer to our [TS Guide](./ts-guide.md).
+### Wildcard Exports
+
+Use one `*` in a subpath and one `*` in each file target to expose a group of files. The `*` can include nested path segments. SmartBundle expands the pattern to concrete public subpaths, so code and raw assets can use the same syntax.
+
+```json
+{
+  "exports": {
+    ".": "./src/index.ts",
+    "./icons/*": "./src/icons/*.tsx",
+    "./icons/internal/*": null,
+    "./locales/*": "./assets/locales/*.json"
+  }
+}
+```
+
+For example, `./src/icons/navigation/Arrow.tsx` is available as `my-package/icons/navigation/Arrow`. An exact subpath takes precedence over a pattern, and more specific patterns take precedence over broader ones. Use `null` to exclude subpaths, or match a directory dedicated to public files. If a wildcard has conditional targets, every file branch of the winning pattern must exist for each exported subpath.
+
+### Conditional Exports
+
+Use ordered conditions to publish different implementations under the same import name. Put `default` last when it is a fallback.
+
+```json
+{
+  "exports": {
+    ".": {
+      "browser": "./src/browser.ts",
+      "node": {
+        "import": "./src/node.ts",
+        "require": "./src/node-compat.ts"
+      },
+      "default": "./src/index.ts"
+    },
+    "./schema": "./assets/schema.json"
+  }
+}
+```
+
+SmartBundle preserves the order and nesting of the conditions. A code target under `import` is built as ESM; one under `require` is built as CommonJS. Other code targets get both formats. TypeScript outputs get matching declarations for each format. Use `null` to block a condition and a `types` condition to reference handwritten declarations when needed. Array fallback targets are not supported.
+
+Node.js, TypeScript, and consumer bundlers decide which conditions apply. Legacy consumers that don't read `exports` use the `import`, `require`, and `default` branches when available.
+
+## Internal Imports
+
+Use Node.js `imports` to define private aliases to files within your package. Vite resolves these aliases when compiling JavaScript; SmartBundle rewrites references to local emitted declarations into relative paths. Consumers don't need the aliases in their project.
+
+```json
+{
+  "imports": {
+    "#utils/*": "./src/utils/*.ts"
+  }
+}
+```
+
+For example, `import { parse } from "#utils/parse"` resolves to `./src/utils/parse.ts`. Use literal specifiers for static imports and dynamic `import()` so the build can resolve them. SmartBundle also supports local aliases from TypeScript's [`compilerOptions.paths`](./ts-guide.md#path-aliases).

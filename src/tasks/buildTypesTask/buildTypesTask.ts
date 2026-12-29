@@ -2,16 +2,16 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { callTypescript } from "./callTypescript.js";
-import { reverseMap } from "../utils.js";
 import { okLog } from "../../log.js";
 import { getMinVersion } from "../../detectModules.js";
 import { type PackageJson } from "../../packageJson.js";
 import { type Dirs } from "../../resolveDirs.js";
 import { errors } from "../../errors.js";
 import { loadTypescript } from "./loadTypescript.js";
+import type { Format } from "../../exports.js";
 
 type BuildTypesTaskOption = {
-  entrypoints: Map<string, string>;
+  entrypoints: Record<Format, ReadonlySet<string>>;
   dirs: Dirs;
   packageJson: PackageJson;
 };
@@ -32,10 +32,11 @@ export async function prepareBuildTypesTask({
   dirs,
   packageJson,
 }: BuildTypesTaskOption) {
-  const tsEntrypoints = [...entrypoints.values()].filter(
-    (entry) => entry.endsWith(".ts") || entry.endsWith(".tsx"),
-  );
-  if (tsEntrypoints.length === 0) return;
+  const tsEntrypoints = {
+    es: [...entrypoints.es].filter((entry) => /\.tsx?$/i.test(entry)),
+    cjs: [...entrypoints.cjs].filter((entry) => /\.tsx?$/i.test(entry)),
+  };
+  if (tsEntrypoints.es.length === 0 && tsEntrypoints.cjs.length === 0) return;
   if (!getMinVersion(packageJson, "typescript", [])) {
     throw new Error(errors.typescriptNotFound);
   }
@@ -54,24 +55,9 @@ export async function prepareBuildTypesTask({
     packageJson,
     tsEntrypoints,
   });
-  const reversedEntrypoints = reverseMap(entrypoints);
-  const entrypointToEsDtsMap = new Map<string, string>();
-  const entrypointToCjsDtsMap = new Map<string, string>();
-
-  for (const [source, dts] of sourceToEsmDtsMap) {
-    for (const entrypoint of reversedEntrypoints.get(source) ?? []) {
-      entrypointToEsDtsMap.set(entrypoint, dts);
-    }
-  }
-  for (const [source, dts] of sourceToCjsDtsMap) {
-    for (const entrypoint of reversedEntrypoints.get(source) ?? []) {
-      entrypointToCjsDtsMap.set(entrypoint, dts);
-    }
-  }
-
   return {
-    entrypointToEsDtsMap,
-    entrypointToCjsDtsMap,
+    sourceToEsmDtsMap,
+    sourceToCjsDtsMap,
     async write() {
       for (const [fileName, text] of files) {
         await mkdir(dirname(fileName), { recursive: true });

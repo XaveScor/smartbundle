@@ -6,8 +6,6 @@
   "main": "./__compiled__/cjs/index.js",
   "description": "",
   "exports": {
-    "./skill": "./skills/SKILL.md",
-    "./schema": "./assets/schema.json",
     ".": {
       "import": {
         "default": "./__compiled__/esm/index.mjs"
@@ -17,6 +15,8 @@
       },
       "default": "./__compiled__/cjs/index.js"
     },
+    "./skill": "./skills/SKILL.md",
+    "./schema": "./assets/schema.json",
     "./package.json": "./package.json"
   }
 }

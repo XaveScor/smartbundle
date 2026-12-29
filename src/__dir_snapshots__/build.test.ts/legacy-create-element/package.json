@@ -4,18 +4,6 @@
   "version": "0.0.0",
   "description": "",
   "exports": {
-    "./tsx": {
-      "import": {
-        "types": "./__compiled__/esm/tsx.d.mts",
-        "default": "./__compiled__/esm/tsx.mjs"
-      },
-      "require": {
-        "types": "./__compiled__/cjs/tsx.d.ts",
-        "default": "./__compiled__/cjs/tsx.js"
-      },
-      "types": "./__compiled__/cjs/tsx.d.ts",
-      "default": "./__compiled__/cjs/tsx.js"
-    },
     "./js": {
       "import": {
         "default": "./__compiled__/esm/js.mjs"
@@ -33,6 +21,18 @@
         "default": "./__compiled__/cjs/jsx.js"
       },
       "default": "./__compiled__/cjs/jsx.js"
+    },
+    "./tsx": {
+      "import": {
+        "types": "./__compiled__/esm/tsx.d.mts",
+        "default": "./__compiled__/esm/tsx.mjs"
+      },
+      "require": {
+        "types": "./__compiled__/cjs/tsx.d.ts",
+        "default": "./__compiled__/cjs/tsx.js"
+      },
+      "types": "./__compiled__/cjs/tsx.d.ts",
+      "default": "./__compiled__/cjs/tsx.js"
     },
     "./package.json": "./package.json"
   },

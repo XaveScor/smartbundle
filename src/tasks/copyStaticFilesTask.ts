@@ -118,16 +118,18 @@ async function rootStaticFiles(sourceDir: string) {
 export async function createCopyManifest(
   { sourceDir, outDir }: Pick<Dirs, "sourceDir" | "outDir">,
   packageJson: PackageJson,
-  rawExports: Map<string, string>,
+  rawExports: Iterable<string>,
 ) {
   const realSourceDir = await realpath(sourceDir);
   const selected = await packageFiles(sourceDir, realSourceDir, packageJson.files);
-  for (const target of rawExports.values()) {
+  const requiredFiles = new Set<string>();
+  for (const target of rawExports) {
     const relativeTarget = toRelativePath(sourceDir, target);
     if (generatedRoots.has(relativeTarget.split("/")[0])) {
       throw new BuildError(`Raw export target conflicts with generated output: ${target}`);
     }
     selected.add(relativeTarget);
+    requiredFiles.add(relativeTarget);
   }
   for (const file of await rootStaticFiles(sourceDir)) selected.add(file);
 
@@ -146,6 +148,9 @@ export async function createCopyManifest(
       continue;
     const destination = resolve(outDir, relativePath);
     manifest.set(relativePath, { source, destination });
+  }
+  for (const file of requiredFiles) {
+    if (!manifest.has(file)) throw new BuildError(`Cannot copy raw export target: ./${file}`);
   }
   return manifest;
 }

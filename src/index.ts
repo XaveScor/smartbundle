@@ -1,4 +1,4 @@
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { mkdir, rm } from "node:fs/promises";
 import { parsePackageJson } from "./packageJson.js";
 import { type ExportsObject, writePackageJson } from "./writePackageJson.js";
@@ -7,7 +7,7 @@ import { createViteConfig } from "./createViteConfig.js";
 import { copyStaticFilesTask, createCopyManifest } from "./tasks/copyStaticFilesTask.js";
 import { prepareBuildTypesTask } from "./tasks/buildTypesTask/buildTypesTask.js";
 import { BuildError } from "./error.js";
-import { jsFilesTask } from "./tasks/jsFilesTask.js";
+import { jsFilesTask, packageRelativePath } from "./tasks/jsFilesTask.js";
 import { binsTask } from "./tasks/binsTask.js";
 import { detectModules } from "./detectModules.js";
 import { disableLog, lineLog, log } from "./log.js";
@@ -16,22 +16,15 @@ import { type BuildArgs } from "./buildArgs.js";
 import { viteTask } from "./tasks/viteTask.js";
 import { promiseSettledResultErrors } from "./promiseSettledResultErrors.js";
 import { PrettyError } from "./PrettyErrors.js";
-
-function setExports(
-  exportsMap: Map<string, ExportsObject>,
-  exportName: string,
-  mapFn: (entry: ExportsObject) => ExportsObject,
-) {
-  const entry = exportsMap.get(exportName) ?? ({} as ExportsObject);
-  exportsMap.set(exportName, mapFn(entry));
-}
+import { codeEntries, exportFiles, isCodeExport, type ExportMap, type Format } from "./exports.js";
+import type { Rolldown } from "vite";
 
 export async function defineViteConfig(args: BuildArgs = {}) {
   disableLog();
   const dirs = resolveDirs(args);
   const { sourceDir, packagePath } = dirs;
 
-  const packageJson = await parsePackageJson({ sourceDir, packagePath });
+  const packageJson = await parsePackageJson({ sourceDir, packagePath, outputDir: dirs.outDir });
 
   if (Array.isArray(packageJson)) {
     console.error(packageJson);
@@ -66,7 +59,7 @@ export async function run(args: BuildArgs): Promise<RunResult> {
   const dirs = resolveDirs(args);
   const { sourceDir, outDir, packagePath, outBinsDir } = dirs;
 
-  const packageJson = await parsePackageJson({ sourceDir, packagePath });
+  const packageJson = await parsePackageJson({ sourceDir, packagePath, outputDir: outDir });
 
   if (Array.isArray(packageJson)) {
     return { error: true, errors: packageJson };
@@ -77,22 +70,27 @@ export async function run(args: BuildArgs): Promise<RunResult> {
     return { error: true, errors: modulesResult.errors };
   }
   const { modules } = modulesResult;
-  const { viteConfig, entrypoints, rawExports, bins } = createViteConfig({
-    dirs,
-    packageJson,
-    modules,
-  });
-
-  const exportsMap = new Map<string, ExportsObject>();
-  const binsMap = new Map<string, string>();
-  for (const [name, target] of rawExports) {
-    exportsMap.set(name, { raw: target });
-  }
+  const exports: ExportMap = packageJson.exports ?? new Map();
+  const es = codeEntries(exports, "es");
+  const cjs = codeEntries(exports, "cjs");
+  const sources = new Set([...es, ...cjs]);
+  const rawExports = new Set(
+    [...exports.values()].flatMap((target) =>
+      [...exportFiles(target)].filter((file) => !isCodeExport(file)),
+    ),
+  );
   let copyManifest;
   let buildTypes;
   try {
     copyManifest = await createCopyManifest(dirs, packageJson, rawExports);
-    buildTypes = await prepareBuildTypesTask({ entrypoints, dirs, packageJson });
+    buildTypes = await prepareBuildTypesTask({
+      entrypoints: {
+        es: new Set(Array.from(es, (file) => join(sourceDir, file))),
+        cjs: new Set(Array.from(cjs, (file) => join(sourceDir, file))),
+      },
+      dirs,
+      packageJson,
+    });
   } catch (error) {
     const message =
       error instanceof BuildError
@@ -107,55 +105,50 @@ export async function run(args: BuildArgs): Promise<RunResult> {
   await mkdir(outDir, { recursive: true });
 
   const tasks: Task<unknown>[] = [];
-  if (buildTypes) {
-    for (const [entrypoint, dts] of buildTypes.entrypointToEsDtsMap) {
-      setExports(exportsMap, entrypoint, (entry) => {
-        entry.dmts = "./" + relative(outDir, dts);
-        return entry;
-      });
-    }
+  if (buildTypes) tasks.push(buildTypes.write);
 
-    for (const [entrypoint, dts] of buildTypes.entrypointToCjsDtsMap) {
-      setExports(exportsMap, entrypoint, (entry) => {
-        entry.dcts = "./" + relative(outDir, dts);
-        return entry;
+  const entries = new Map<string, ExportsObject>();
+  let binsMap = new Map<string, string>();
+  if (sources.size > 0 || packageJson.bin?.size) {
+    tasks.push(async () => {
+      // A source used only by `import` may use syntax that CJS cannot represent.
+      const builds: Array<{ formats: Format[]; entries: Set<string> }> =
+        es.size === cjs.size && es.isSubsetOf(cjs)
+          ? [{ formats: ["es", "cjs"], entries: es }]
+          : [
+              { formats: ["es"], entries: es },
+              { formats: ["cjs"], entries: cjs },
+            ];
+      const buildOutput: Rolldown.OutputChunk[] = [];
+      for (const { formats, entries } of builds) {
+        if (entries.size === 0 && !packageJson.bin?.size) continue;
+        const { viteConfig } = createViteConfig({ dirs, packageJson, modules, formats, entries });
+        buildOutput.push(...(await viteTask({ viteConfig })));
+      }
+      const compiled = await jsFilesTask({
+        buildOutput,
+        entries: { es, cjs },
+        exports,
+        sourceDir,
+        outDir,
       });
-    }
-    tasks.push(buildTypes.write);
-  }
-
-  if (entrypoints.size > 0 || bins.size > 0) {
-    tasks.push(() =>
-      viteTask({ viteConfig }).then((viteOutput) =>
-        runSettled(args, [
-          () =>
-            jsFilesTask({ buildOutput: viteOutput, entrypoints, outDir }).then((res) => {
-              for (const [filePath, name] of res) {
-                setExports(exportsMap, name, (entry) => {
-                  const format = filePath.endsWith(".js") ? "cjs" : "es";
-                  if (format === "es") {
-                    entry.mjs = "./" + filePath;
-                  } else if (format === "cjs") {
-                    entry.cjs = "./" + filePath;
-                  }
-                  return entry;
-                });
-              }
-            }),
-          () =>
-            binsTask({
-              outBinsDir,
-              bins,
-              buildOutput: viteOutput,
-              outDir,
-            }).then((res) => {
-              for (const [value, key] of res) {
-                binsMap.set(key, value);
-              }
-            }),
-        ]),
-      ),
-    );
+      for (const file of sources) {
+        const source = join(sourceDir, file);
+        const dmts = es.has(file) ? buildTypes?.sourceToEsmDtsMap.get(source) : undefined;
+        const dcts = cjs.has(file) ? buildTypes?.sourceToCjsDtsMap.get(source) : undefined;
+        entries.set(file, {
+          mjs: compiled.es.get(file),
+          cjs: compiled.cjs.get(file),
+          dmts: dmts && packageRelativePath(outDir, dmts),
+          dcts: dcts && packageRelativePath(outDir, dcts),
+        });
+      }
+      const bins = new Map(
+        Array.from(packageJson.bin ?? [], ([name, file]) => [name, join(sourceDir, file)]),
+      );
+      const builtBins = await binsTask({ outBinsDir, bins, buildOutput, outDir });
+      binsMap = new Map(Array.from(builtBins, ([file, name]) => [name, file]));
+    });
   }
 
   const tasksRes = await runSettled(args, tasks);
@@ -185,7 +178,7 @@ export async function run(args: BuildArgs): Promise<RunResult> {
   }
 
   await writePackageJson(outDir, packageJson, {
-    exportsMap,
+    entries,
     binsMap,
   });
 

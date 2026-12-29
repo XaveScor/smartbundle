@@ -2,7 +2,7 @@ import type { Plugin } from "vite";
 import * as path from "node:path";
 import { join } from "node:path";
 import * as fs from "node:fs/promises";
-import { isCodeExport } from "../../exports.js";
+import { codeEntries } from "../../exports.js";
 import { type PackageJson } from "../../packageJson.js";
 import { type Dirs } from "../../resolveDirs.js";
 import { type DetectedModules } from "../../detectModules.js";
@@ -30,12 +30,9 @@ const babelConfigFilenames = [
 ];
 
 function collectCodeEntries(packageJson: PackageJson, dirs: Dirs): string[] {
-  const entries: string[] = [];
-  if (packageJson.exports) {
-    for (const value of packageJson.exports.values()) {
-      if (isCodeExport(value)) entries.push(join(dirs.sourceDir, value));
-    }
-  }
+  const entries = Array.from(codeEntries(packageJson.exports), (file) =>
+    join(dirs.sourceDir, file),
+  );
   if (packageJson.bin) {
     for (const value of packageJson.bin.values()) {
       entries.push(join(dirs.sourceDir, value));

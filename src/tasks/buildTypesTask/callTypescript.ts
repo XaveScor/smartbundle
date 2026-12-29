@@ -7,14 +7,29 @@ import { findTypingsPackages } from "./findTypingsPackages.js";
 import { findTypingsNames } from "./findTypingsNames.js";
 import type { Dirs } from "../../resolveDirs.js";
 import type { TypeScript } from "./loadTypescript.js";
+import type { Format } from "../../exports.js";
 
 type BuildTypesOptions = {
   typescript: TypeScript;
   configFile: string;
   dirs: Dirs;
   packageJson: PackageJson;
-  tsEntrypoints: string[];
+  tsEntrypoints: Record<Format, string[]>;
 };
+
+function isAlias(specifier: string, patterns: string[]) {
+  if (specifier.startsWith("#")) return true;
+  return patterns.some((pattern) => {
+    if (pattern === specifier) return true;
+    const [prefix, suffix] = pattern.split("*");
+    return (
+      suffix !== undefined &&
+      specifier.length >= prefix.length + suffix.length &&
+      specifier.startsWith(prefix) &&
+      specifier.endsWith(suffix)
+    );
+  });
+}
 
 export async function callTypescript({
   typescript,
@@ -40,7 +55,8 @@ export async function callTypescript({
     );
   }
 
-  await using program = await api.createProgram(tsEntrypoints, {
+  const sources = [...new Set([...tsEntrypoints.es, ...tsEntrypoints.cjs])];
+  await using program = await api.createProgram(sources, {
     ...config.options,
     declaration: true,
     emitDeclarationOnly: true,
@@ -74,6 +90,13 @@ export async function callTypescript({
   const esmImports = new Map<string, string[]>();
   const files = new Map<string, string>();
   const emittedPaths = new Set([...emit.outputFiles.keys()].map(path.normalize));
+  for (const [file, { sourceFileName }] of emit.outputFiles) {
+    if (sourceFileName && file.endsWith(".d.ts")) {
+      sourceToCjsDtsMap.set(path.normalize(sourceFileName), path.normalize(file));
+    }
+  }
+  const aliasPatterns = Object.keys(config.options.paths ?? {});
+  await using aliasResolver = await api.createModuleResolver(config.options);
 
   for (const [emittedPath, { text, sourceFileName }] of emit.outputFiles) {
     const fileName = path.normalize(emittedPath);
@@ -96,13 +119,54 @@ export async function callTypescript({
 
     await using declaration = await api.createSourceFile(fileName, text);
     const specifiers = collectModuleSpecifiers(declaration.sourceFile, typescript);
-    const cjs = inlineExtensions(text, specifiers, ".d.ts", (candidate) =>
-      emittedPaths.has(path.resolve(path.dirname(fileName), candidate)),
+    const aliases = new Map<string, string>();
+    if (sourceFileName) {
+      const candidates = new Set(
+        specifiers.map(({ text }) => text).filter((text) => isAlias(text, aliasPatterns)),
+      );
+      for (const specifier of candidates) {
+        const resolved =
+          (await program.getResolvedModule(
+            sourceFileName,
+            specifier,
+            compiler.ModuleKind.ESNext,
+          )) ??
+          (
+            await aliasResolver.resolveModuleName(
+              specifier,
+              path.dirname(sourceFileName),
+              compiler.ModuleKind.ESNext,
+            )
+          ).resolvedModule;
+        const target = resolved && sourceToCjsDtsMap.get(path.normalize(resolved.resolvedFileName));
+        if (target) {
+          const relative = path.relative(path.dirname(fileName), target).split(path.sep).join("/");
+          const modulePath = relative.replace(/\.d\.ts$/, ".js");
+          aliases.set(specifier, modulePath.startsWith("../") ? modulePath : `./${modulePath}`);
+        } else if (specifier.startsWith("#")) {
+          throw new BuildError(
+            `Cannot rewrite "${specifier}" in the declarations for ${path.relative(sourceDir, sourceFileName)}: no local declaration was emitted for its target.`,
+          );
+        }
+      }
+    }
+    const cjs = inlineExtensions(
+      text,
+      specifiers,
+      ".d.ts",
+      (candidate) => emittedPaths.has(path.resolve(path.dirname(fileName), candidate)),
+      aliases,
     );
-    const esm = inlineExtensions(text, specifiers, ".d.mts", (candidate) => {
-      const target = path.resolve(path.dirname(fileName), candidate);
-      return emittedPaths.has(target) || emittedPaths.has(target.replace(/\.d\.mts$/, ".d.ts"));
-    });
+    const esm = inlineExtensions(
+      text,
+      specifiers,
+      ".d.mts",
+      (candidate) => {
+        const target = path.resolve(path.dirname(fileName), candidate);
+        return emittedPaths.has(target) || emittedPaths.has(target.replace(/\.d\.mts$/, ".d.ts"));
+      },
+      aliases,
+    );
 
     files.set(fileName, cjs.content);
     files.set(
@@ -112,24 +176,24 @@ export async function callTypescript({
     cjsImports.set(fileName, cjs.imports);
     esmImports.set(esmPath, esm.imports);
     if (sourceFileName) {
-      sourceToCjsDtsMap.set(path.normalize(sourceFileName), fileName);
       sourceToEsmDtsMap.set(path.normalize(sourceFileName), esmPath);
     }
   }
 
-  const cjsEntrypoints: string[] = [];
-  const esmEntrypoints: string[] = [];
-  for (const entrypoint of tsEntrypoints) {
-    const cjs = sourceToCjsDtsMap.get(entrypoint);
-    const esm = sourceToEsmDtsMap.get(entrypoint);
-    if (!cjs || !esm) {
-      throw new BuildError(
-        `TypeScript did not emit a declaration for ${path.relative(sourceDir, entrypoint)}.`,
-      );
-    }
-    cjsEntrypoints.push(cjs);
-    esmEntrypoints.push(esm);
+  function declarationsFor(format: Format, paths: ReadonlyMap<string, string>) {
+    return tsEntrypoints[format].map((entrypoint) => {
+      const result = paths.get(entrypoint);
+      if (!result) {
+        throw new BuildError(
+          `TypeScript did not emit a declaration for ${path.relative(sourceDir, entrypoint)}.`,
+        );
+      }
+      return result;
+    });
   }
+
+  const esmEntrypoints = declarationsFor("es", sourceToEsmDtsMap);
+  const cjsEntrypoints = declarationsFor("cjs", sourceToCjsDtsMap);
 
   const { missingTypings, existingTypingPackages } = await findTypingsPackages(
     api,

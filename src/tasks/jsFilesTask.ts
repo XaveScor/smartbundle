@@ -1,69 +1,78 @@
 import type { Rolldown } from "vite";
-import { dirname, join, relative } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { join, normalize, relative, sep } from "node:path";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { okLog } from "../log.js";
 import { BuildError } from "../error.js";
+import { selectExport, type ExportMap, type Format } from "../exports.js";
 
 type JsFilesTaskOption = {
   buildOutput: Rolldown.OutputChunk[];
-  entrypoints: Map<string, string>;
+  entries: Record<Format, ReadonlySet<string>>;
+  exports: ExportMap;
+  sourceDir: string;
   outDir: string;
 };
 
-function findCompiledPath(
-  buildOutput: Rolldown.OutputChunk[],
-  originalFile: string,
-  type: "js" | "mjs",
-) {
-  for (const el of buildOutput) {
-    if (el.facadeModuleId === originalFile) {
-      if (type === "js" && el.fileName.endsWith(".js")) {
-        return {
-          path: el.fileName,
-          hasDefault: el.exports.includes("default"),
-        };
-      }
-      if (type === "mjs" && el.fileName.endsWith(".mjs")) {
-        return {
-          path: el.fileName,
-          hasDefault: el.exports.includes("default"),
-        };
-      }
-    }
-  }
-  throw new BuildError(
-    `Cannot find the ${type === "mjs" ? "ESM" : "CommonJS"} output chunk for ${originalFile}`,
-  );
+export function packageRelativePath(from: string, to: string) {
+  return "./" + relative(from, to).split(sep).join("/");
 }
 
-export async function jsFilesTask({ buildOutput, entrypoints, outDir }: JsFilesTaskOption) {
-  const res = new Map<string, string>();
-  for (const [name, filePath] of entrypoints) {
-    const totalName = join(outDir, name);
+export async function jsFilesTask({
+  buildOutput,
+  entries,
+  exports,
+  sourceDir,
+  outDir,
+}: JsFilesTaskOption) {
+  const chunks = {
+    es: new Map<string, Rolldown.OutputChunk>(),
+    cjs: new Map<string, Rolldown.OutputChunk>(),
+  };
+  for (const chunk of buildOutput) {
+    if (!chunk.isEntry || chunk.facadeModuleId === null) continue;
+    const format = chunk.fileName.endsWith(".mjs") ? "es" : "cjs";
+    chunks[format].set(normalize(chunk.facadeModuleId), chunk);
+  }
 
-    const esmName = join(totalName, "index.mjs");
-    const esmCompiled = findCompiledPath(buildOutput, filePath, "mjs");
-    const esmPath = relative(totalName, join(outDir, esmCompiled.path));
-    await mkdir(dirname(esmName), { recursive: true });
-    let esmContent = `export * from "./${esmPath}";\n`;
-    if (esmCompiled.hasDefault) {
-      esmContent += `import Default from "./${esmPath}";\nexport default Default;\n`;
+  const compiled = { es: new Map<string, string>(), cjs: new Map<string, string>() };
+  const withDefault = new Set<string>();
+  for (const format of ["es", "cjs"] as const) {
+    for (const file of entries[format]) {
+      const source = join(sourceDir, file);
+      const chunk = chunks[format].get(source) ?? chunks[format].get(await realpath(source));
+      if (!chunk) {
+        const label = format === "es" ? "ESM" : "CommonJS";
+        throw new BuildError(`Cannot find the ${label} output chunk for ${source}`);
+      }
+      compiled[format].set(file, "./" + chunk.fileName.split(sep).join("/"));
+      if (format === "es" && chunk.exports.includes("default")) withDefault.add(file);
     }
-    await writeFile(esmName, esmContent);
-    res.set(relative(outDir, join(dirname(esmName), esmPath)), name);
-    const cjsName = join(totalName, "index.js");
-    const cjsCompiled = findCompiledPath(buildOutput, filePath, "js");
-    const cjsPath = relative(totalName, join(outDir, cjsCompiled.path));
-    await mkdir(dirname(esmName), { recursive: true });
-    const cjsContent = `module.exports = require("./${cjsPath}");\n`;
-    await writeFile(cjsName, cjsContent);
-    res.set(relative(outDir, join(dirname(cjsName), cjsPath)), name);
+  }
 
-    // moduleResolution: "node10" in tsconfig.json
-    const cdtsPath = cjsName.replace(/\.js$/, ".d.ts");
-    await writeFile(cdtsPath, `export * from "./${cjsPath}";\n`);
+  for (const [name, target] of exports) {
+    const esmSource = selectExport(target, new Set(["import"]));
+    const cjsSource = selectExport(target, new Set(["require"]));
+    const esmFile = esmSource && compiled.es.get(esmSource);
+    const cjsFile = cjsSource && compiled.cjs.get(cjsSource);
+    if (!esmFile && !cjsFile) continue;
+
+    const entryDir = join(outDir, name);
+    await mkdir(entryDir, { recursive: true });
+    if (esmSource && esmFile) {
+      const path = JSON.stringify(packageRelativePath(entryDir, join(outDir, esmFile)));
+      let content = `export * from ${path};\n`;
+      if (withDefault.has(esmSource))
+        content += `import Default from ${path};\nexport default Default;\n`;
+      await writeFile(join(entryDir, "index.mjs"), content);
+    }
+    if (cjsFile) {
+      const path = JSON.stringify(packageRelativePath(entryDir, join(outDir, cjsFile)));
+      await writeFile(join(entryDir, "index.js"), `module.exports = require(${path});\n`);
+      // Compatibility with TypeScript's legacy node10 module resolution.
+      await writeFile(join(entryDir, "index.d.ts"), `export * from ${path};\n`);
+    }
   }
 
   okLog("no-exports compat layer");
-  return res;
+  return compiled;
 }

@@ -1,88 +1,86 @@
 import { writeFile } from "node:fs/promises";
 import { type PackageJson } from "./packageJson.js";
 import { okLog } from "./log.js";
+import { type ExportTarget, type Format, isCodeExport, selectExport } from "./exports.js";
 
 export type ExportsObject = {
   mjs?: string;
   dmts?: string;
   dcts?: string;
   cjs?: string;
-  raw?: string;
 };
 
 type BuildResult = {
-  exportsMap: Map<string, ExportsObject>;
+  entries: ReadonlyMap<string, ExportsObject>;
   binsMap: Map<string, string>;
 };
 
-type ExportsPackageJsonObj =
-  | {
-      import?: ExportsPackageJsonObj;
-      require?: ExportsPackageJsonObj;
-      types?: string;
-      default?: string;
-    }
-  | string;
+function outputTarget(
+  target: ExportTarget,
+  entries: ReadonlyMap<string, ExportsObject>,
+  format?: Format,
+): ExportTarget {
+  if (target === null) return null;
+  if (typeof target === "object") {
+    return Object.fromEntries(
+      Object.entries(target).map(([condition, branch]) => {
+        const branchFormat =
+          condition === "import" ? "es" : condition === "require" ? "cjs" : format;
+        return [condition, outputTarget(branch, entries, branchFormat)];
+      }),
+    );
+  }
 
-function extractValue(value?: ExportsPackageJsonObj) {
-  if (!value) {
-    return undefined;
+  if (!isCodeExport(target)) return target;
+  const { mjs, cjs, dmts, dcts } = entries.get(target) ?? {};
+  const esm: ExportTarget = !mjs ? null : dmts ? { types: dmts, default: mjs } : { default: mjs };
+  const commonjs: ExportTarget = !cjs
+    ? null
+    : dcts
+      ? { types: dcts, default: cjs }
+      : { default: cjs };
+  if (format === "es") return esm;
+  if (format === "cjs") return commonjs;
+
+  const conditions: Record<string, ExportTarget> = {};
+  if (esm) conditions.import = esm;
+  if (commonjs) conditions.require = commonjs;
+  const types = dcts ?? dmts;
+  if (types) conditions.types = types;
+  conditions.default = cjs ?? mjs ?? null;
+  return conditions;
+}
+
+function selectTypes(root: ExportTarget | undefined) {
+  for (const condition of ["require", "import"]) {
+    const path = selectExport(root, new Set(["types", condition]));
+    if (path && /\.d\.[cm]?ts$/i.test(path)) return path;
   }
-  if (typeof value === "string") {
-    return value;
-  }
-  return value.default;
 }
 
 export async function writePackageJson(
   outDir: string,
   parsed: PackageJson,
-  { exportsMap, binsMap }: BuildResult,
+  { entries, binsMap }: BuildResult,
 ) {
-  // we always want to have `exports` property in the target package.json
-  // If you want to export something, please, specify them
-  const allExports: Record<string, ExportsPackageJsonObj> = {};
-  for (const [key, value] of exportsMap) {
-    if (value.raw) {
-      allExports[key] = value.raw;
-      continue;
-    }
-
-    const anExport: ExportsPackageJsonObj = {};
-
-    if (value.mjs) {
-      anExport.import = {};
-      if (value.dmts) {
-        anExport.import.types = value.dmts;
-      }
-      anExport.import.default = value.mjs;
-    }
-    if (value.cjs) {
-      anExport.require = {};
-      if (value.dcts) {
-        anExport.require.types = value.dcts;
-      }
-      anExport.require.default = value.cjs;
-    }
-
-    anExport.types = value.dcts ?? value.dmts;
-    anExport.default = value.cjs ?? value.mjs;
-
-    allExports[key] = anExport;
-  }
+  const allExports = Object.fromEntries(
+    Array.from(parsed.exports ?? [], ([key, value]) => [key, outputTarget(value, entries)]),
+  );
   allExports["./package.json"] = "./package.json";
 
   const bin = binsMap.size > 0 ? Object.fromEntries(binsMap) : undefined;
 
-  const rootExport = typeof allExports["."] === "object" ? allExports["."] : undefined;
+  const rootExport = allExports["."];
+  const rootEsm = selectExport(parsed.exports?.get("."), new Set(["import"]));
+  const rootCjs = selectExport(parsed.exports?.get("."), new Set(["require"]));
   const res = {
     name: parsed.name,
     type: "commonjs",
     version: parsed.version,
     bin,
-    types: rootExport?.types,
-    module: extractValue(rootExport?.import),
-    main: extractValue(rootExport?.require),
+    types: selectTypes(rootExport),
+    module: rootEsm ? entries.get(rootEsm)?.mjs : undefined,
+    main: rootCjs ? entries.get(rootCjs)?.cjs : undefined,
     description: parsed.description ?? "",
     exports: allExports,
     dependencies: parsed.dependencies ?? undefined,

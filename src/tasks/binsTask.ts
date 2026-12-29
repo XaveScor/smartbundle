@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { join, normalize, relative, sep } from "node:path";
 import type { Rolldown } from "vite";
 import { reverseMap } from "./utils.js";
 import { okLog } from "../log.js";
@@ -17,7 +17,16 @@ export async function binsTask({ buildOutput, bins, outBinsDir, outDir }: BinsTa
     return new Map<string, string>();
   }
   await mkdir(outBinsDir, { recursive: true });
-  const reversedEntrypoints = reverseMap(bins);
+  const reversedEntrypoints = reverseMap(
+    new Map(
+      await Promise.all(
+        Array.from(
+          bins,
+          async ([name, source]) => [name, await realpath(source).catch(() => source)] as const,
+        ),
+      ),
+    ),
+  );
   const res = new Map<string, string>();
   for (const el of buildOutput) {
     if (el.facadeModuleId == null) {
@@ -26,21 +35,21 @@ export async function binsTask({ buildOutput, bins, outBinsDir, outDir }: BinsTa
     if (el.fileName.endsWith(".js")) {
       continue;
     }
-    const binsNames = reversedEntrypoints.get(el.facadeModuleId);
+    const binsNames = reversedEntrypoints.get(normalize(el.facadeModuleId));
     if (!binsNames) {
       continue;
     }
     for (const binName of binsNames) {
-      const totalPath = relative(outBinsDir, join(outDir, el.fileName));
+      const totalPath = relative(outBinsDir, join(outDir, el.fileName)).split(sep).join("/");
       const execPath = join(outBinsDir, `${binName}.js`);
       await writeFile(
         execPath,
         `#!/usr/bin/env node
-import("${totalPath}");
+import(${JSON.stringify(totalPath)});
 `,
         { mode: 0o755 },
       );
-      res.set(relative(outDir, execPath), binName);
+      res.set(relative(outDir, execPath).split(sep).join("/"), binName);
     }
   }
 

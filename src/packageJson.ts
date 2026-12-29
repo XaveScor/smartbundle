@@ -1,8 +1,9 @@
 import * as fs from "node:fs/promises";
 import z from "zod";
 import { errors } from "./errors.js";
-import { isAbsolute, relative, resolve, sep } from "node:path";
-import { isUnsupportedCodeExport } from "./exports.js";
+import { resolve } from "node:path";
+import { isInside, resolvePackageExports } from "./resolvePackageExports.js";
+import type { ExportTarget } from "./exports.js";
 
 // <region>
 // For AI completion. Don't remove.
@@ -53,26 +54,12 @@ const optionalFields = [
 ];
 // </region>
 
-function isInside(baseDir: string, filePath: string) {
-  const relativePath = relative(baseDir, filePath);
-  return (
-    relativePath !== "" &&
-    relativePath !== ".." &&
-    !relativePath.startsWith(`..${sep}`) &&
-    !isAbsolute(relativePath)
-  );
-}
-
 function dependencies(errorText: string) {
   return z.record(z.string(), z.string({ error: errorText }), { error: errorText }).optional();
 }
 
-function createPathValidator(sourceDir: string, requirePackagePath = false) {
+function createPathValidator(sourceDir: string) {
   return async (path: string) => {
-    if (requirePackagePath && !isPackagePath(path)) {
-      return false;
-    }
-
     const finalPath = resolve(sourceDir, path);
     if (!isInside(sourceDir, finalPath)) return false;
 
@@ -90,27 +77,6 @@ function createPathValidator(sourceDir: string, requirePackagePath = false) {
   };
 }
 
-function isPackagePath(path: string) {
-  if (!path.startsWith("./") || path.includes("\\") || path.includes("%") || path.includes("*")) {
-    return false;
-  }
-
-  return path
-    .slice(2)
-    .split("/")
-    .every(
-      (segment) =>
-        segment !== "" &&
-        segment !== "." &&
-        segment !== ".." &&
-        segment.toLowerCase() !== "node_modules",
-    );
-}
-
-function isExportKey(key: string) {
-  return key === "." || (key !== "./package.json" && isPackagePath(key));
-}
-
 const PackageJsonNameField: string = "___NAME___";
 function fillPackageJson(packageJson: PackageJson) {
   if (packageJson.bin) {
@@ -122,36 +88,28 @@ function fillPackageJson(packageJson: PackageJson) {
   }
 }
 
-function createPackageJsonSchema(sourceDir: string) {
+const exportTarget: z.ZodType<ExportTarget> = z.lazy(() =>
+  z.union([z.string(), z.null(), z.record(z.string(), exportTarget)], {
+    error: errors.exportsRequired,
+  }),
+);
+
+function createPackageJsonSchema(sourceDir: string, outputDir?: string) {
   const pathValidator = createPathValidator(sourceDir);
-  const exportPathValidator = createPathValidator(sourceDir, true);
 
   const schema = z.object({
-    exports: z
-      .union(
-        [
-          z.string().transform((path) => new Map([[".", path]])),
-          z.record(z.string(), z.string()).transform((obj) => new Map(Object.entries(obj))),
-        ],
-        {
-          error() {
-            return errors.exportsRequired;
-          },
-        },
-      )
-      .refine(
-        (obj) => [...obj.values()].every((value) => !isUnsupportedCodeExport(value)),
-        errors.exportsUnsupportedExtension,
-      )
-      .refine(async (obj) => {
-        for (const [key, value] of obj.entries()) {
-          if (!isExportKey(key)) return false;
-          if (!(await exportPathValidator(value))) {
-            return false;
-          }
+    exports: exportTarget
+      .transform(async (value, ctx) => {
+        try {
+          return await resolvePackageExports(value, sourceDir, outputDir);
+        } catch (error) {
+          ctx.addIssue({
+            code: "custom",
+            message: error instanceof Error ? error.message : String(error),
+          });
+          return z.NEVER;
         }
-        return true;
-      }, errors.exportsInvalid)
+      })
       .optional(),
     files: z.array(z.string(), { error: errors.filesInvalid }).optional(),
     name: z
@@ -250,11 +208,13 @@ type Errors = Array<string>;
 type ParsePackageJsonArg = {
   packagePath: string;
   sourceDir: string;
+  outputDir?: string;
 };
 
 export async function parsePackageJson({
   sourceDir,
   packagePath,
+  outputDir,
 }: ParsePackageJsonArg): Promise<PackageJson | Errors> {
   let packageString: string;
   try {
@@ -270,7 +230,7 @@ export async function parsePackageJson({
     return [`Cannot parse package.json: ${String(error)}`];
   }
 
-  const packageJsonSchema = createPackageJsonSchema(sourceDir);
+  const packageJsonSchema = createPackageJsonSchema(sourceDir, outputDir);
   const packageJson = await packageJsonSchema.safeParseAsync(rawJson);
   if (!packageJson.success) {
     return packageJson.error.issues.map((issue) => issue.message);

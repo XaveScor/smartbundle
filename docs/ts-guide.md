@@ -5,6 +5,7 @@
 - [Requirements & Setup](#requirements--setup)
 - [Compatibility Matrix](#compatibility-matrix)
 - [TypeScript Configuration: verbatimModuleSyntax](#typescript-configuration-verbatimmodulesyntax)
+- [Path Aliases](#path-aliases)
 - [Example Package.json Configuration for TypeScript Projects](#example-packagejson-configuration-for-typescript-projects)
   - [Bin Field Example](#bin-field-example)
   - [Exports Field Example](#exports-field-example)
@@ -56,6 +57,22 @@ To enable this option, update your tsconfig.json:
   }
 }
 ```
+
+## Path Aliases
+
+SmartBundle resolves `compilerOptions.paths` during bundling and rewrites aliases to local emitted files in both ESM and CommonJS declarations. Consumers can import the package without copying your `tsconfig.json`.
+
+```json
+{
+  "compilerOptions": {
+    "paths": {
+      "@internal/*": ["./src/internal/*.ts"]
+    }
+  }
+}
+```
+
+For private aliases shared by JavaScript and TypeScript, you can use [`package.json#imports`](./package-json.md#internal-imports) with `moduleResolution: "NodeNext"` or `"Bundler"`.
 
 ## Example Package.json Configuration for TypeScript Projects
 

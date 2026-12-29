@@ -6,47 +6,32 @@ import { babelPlugin } from "./plugins/babel/index.js";
 import { reactPlugin } from "./plugins/react/index.js";
 import { type DetectedModules } from "./detectModules.js";
 import { importsPlugin } from "./plugins/imports/index.js";
-import { isCodeExport } from "./exports.js";
+import { codeEntries, type Format } from "./exports.js";
 
 type CreateViteConfigParam = {
   dirs: Dirs;
   packageJson: PackageJson;
   modules: DetectedModules;
   test?: boolean;
+  formats?: Format[];
+  entries?: ReadonlySet<string>;
 };
 
-function mapToObject(map: Map<string, string>) {
-  const obj: Record<string, string> = {};
-  let entryIndex = 0;
-  for (const value of new Set(map.values())) {
-    const entryName = `entry${entryIndex++}`;
-    obj[entryName] = value;
-  }
-  return obj;
-}
-
-export function createViteConfig({ dirs, packageJson, modules, test }: CreateViteConfigParam) {
+export function createViteConfig({
+  dirs,
+  packageJson,
+  modules,
+  test,
+  formats = ["es", "cjs"],
+  entries = codeEntries(packageJson.exports),
+}: CreateViteConfigParam) {
   const { sourceDir, outDir, esmOutDir, cjsOutDir } = dirs;
-
-  const entrypoints = new Map<string, string>();
-  const rawExports = new Map<string, string>();
-  if (packageJson.exports) {
-    for (const [key, value] of packageJson.exports) {
-      const entry = join(sourceDir, value);
-      if (isCodeExport(value)) entrypoints.set(key, entry);
-      else rawExports.set(key, value);
-    }
-  }
-
-  const bins = new Map<string, string>();
-  if (packageJson.bin) {
-    for (const [key, value] of packageJson.bin) {
-      bins.set(key, join(sourceDir, value));
-    }
-  }
-
-  const mergedEntries = new Map([...entrypoints, ...bins]);
-  const viteEntries = mapToObject(mergedEntries);
+  const entryPaths = new Set(
+    [...entries, ...(packageJson.bin?.values() ?? [])].map((file) => join(sourceDir, file)),
+  );
+  const viteEntries = Object.fromEntries(
+    [...entryPaths].map((file, index) => [`entry${index}`, file]),
+  );
 
   const esmRelativeOutPath = relative(outDir, esmOutDir);
   const cjsRelativeOutPath = relative(outDir, cjsOutDir);
@@ -59,6 +44,7 @@ export function createViteConfig({ dirs, packageJson, modules, test }: CreateVit
     publicDir: false,
     root: sourceDir,
     logLevel: "silent",
+    resolve: { tsconfigPaths: true },
     build: {
       outDir,
       write: true,
@@ -72,7 +58,7 @@ export function createViteConfig({ dirs, packageJson, modules, test }: CreateVit
       },
       lib: {
         entry: viteEntries,
-        formats: ["es", "cjs"],
+        formats,
         fileName: (format, entryName) => {
           const entrypoint = viteEntries[entryName];
           if (!entrypoint) {
@@ -108,5 +94,5 @@ export function createViteConfig({ dirs, packageJson, modules, test }: CreateVit
     },
   });
 
-  return { viteConfig, entrypoints, rawExports, bins };
+  return { viteConfig };
 }

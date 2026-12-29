@@ -16,9 +16,10 @@ test("writes conditions in order and falls back to ESM for default", async ({ tm
       name: "esm-only",
       version: "1.0.0",
       private: true,
-      exports: "./index.js",
+      exports: { ".": "./index.js", "./esm-only": "./esm-only.js" },
     }),
   );
+  await writeFile(join(tmpDir, "esm-only.js"), "export {};");
   const parsed = await parsePackageJson({
     sourceDir: tmpDir,
     packagePath: join(tmpDir, "source-package.json"),
@@ -27,9 +28,9 @@ test("writes conditions in order and falls back to ESM for default", async ({ tm
   if (Array.isArray(parsed)) return;
 
   await writePackageJson(tmpDir, parsed, {
-    exportsMap: new Map([
+    entries: new Map([
       [
-        ".",
+        "./index.js",
         {
           mjs: "./index.mjs",
           cjs: "./index.js",
@@ -37,7 +38,7 @@ test("writes conditions in order and falls back to ESM for default", async ({ tm
           dcts: "./index.d.ts",
         },
       ],
-      ["./esm-only", { mjs: "./esm-only.mjs" }],
+      ["./esm-only.js", { mjs: "./esm-only.mjs" }],
     ]),
     binsMap: new Map(),
   });

@@ -39,14 +39,15 @@ function formatBuildError(error: NestedBuildError) {
 
 async function buildVite({ viteConfig }: ViteTaskParams): Promise<BuildResult> {
   try {
-    const outputs = await build(viteConfig);
-    if (!Array.isArray(outputs)) {
+    const result = await build(viteConfig);
+    if (!Array.isArray(result) && !("output" in result)) {
       return {
         error: true,
         errors: [errors.rollupError],
       };
     }
 
+    const outputs = Array.isArray(result) ? result : [result];
     return {
       error: false,
       output: outputs.flatMap((x) => x.output.filter((x) => x.type === "chunk")),

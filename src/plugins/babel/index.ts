@@ -96,13 +96,13 @@ export function babelPlugin({ packageJson, dirs, modules }: BabelPluginOptions):
           else groups.set(artifacts, [entry]);
         }
 
-        hasBabelConfig = ![...groups.keys()].every((k) => k === "<no config>");
+        hasBabelConfig = groups.keys().some((artifacts) => artifacts !== "<no config>");
 
         if (!hasBabelConfig) {
           this.warn("Found @babel/core but no Babel config file. Skipping Babel transform.");
         } else if (groups.size === 1) {
-          const [artifacts] = [...groups.keys()];
-          if (artifacts !== "<no config>") okLog("babel config:", artifacts);
+          const [artifacts] = groups.keys();
+          okLog("babel config:", artifacts);
         } else {
           okLog("babel configs (per entrypoint):");
           for (const [artifacts, entryFiles] of groups) {

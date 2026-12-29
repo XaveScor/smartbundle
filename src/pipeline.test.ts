@@ -4,10 +4,7 @@ import { runSettled, type Task } from "./pipeline.js";
 describe("runSettled", () => {
   test("starts tasks one by one in sequential mode", async () => {
     const events: string[] = [];
-    let finishFirst!: () => void;
-    const firstFinished = new Promise<void>((resolve) => {
-      finishFirst = resolve;
-    });
+    const { promise: firstFinished, resolve: finishFirst } = Promise.withResolvers<void>();
     const second = vi.fn(() => events.push("second"));
     const tasks: Task<unknown>[] = [
       async () => {

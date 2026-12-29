@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { join } from "node:path";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { test } from "../test-utils.js";
 import { BuildError } from "../error.js";
 import { binsTask } from "./binsTask.js";
@@ -16,7 +16,7 @@ test("fails when a bin output chunk is missing", async ({ tmpDir }) => {
   ).rejects.toEqual(new BuildError("Cannot find output chunks for bins: cli"));
 });
 
-test("writes executable bin wrappers", async ({ tmpDir }) => {
+test("writes an executable wrapper for each bin sharing a source", async ({ tmpDir }) => {
   const source = join(tmpDir, "source", "cli.ts");
   const outBinsDir = join(tmpDir, "__bin__");
 
@@ -27,11 +27,17 @@ test("writes executable bin wrappers", async ({ tmpDir }) => {
         fileName: "__compiled__/esm/cli.mjs",
       } as never,
     ],
-    bins: new Map([["cli", source]]),
+    bins: new Map([
+      ["cli", source],
+      ["alias", source],
+    ]),
     outBinsDir,
     outDir: tmpDir,
   });
 
-  const mode = (await stat(join(outBinsDir, "cli.js"))).mode & 0o777;
-  expect(mode).toBe(0o755);
+  for (const name of ["cli", "alias"]) {
+    const wrapper = join(outBinsDir, `${name}.js`);
+    expect((await stat(wrapper)).mode & 0o777).toBe(0o755);
+    expect(await readFile(wrapper, "utf8")).toContain('import("../__compiled__/esm/cli.mjs")');
+  }
 });

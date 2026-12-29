@@ -160,7 +160,8 @@ export async function resolvePackageExports(
     }
   }
 
-  for (const file of new Set([...targets.values()].flatMap((target) => [...exportFiles(target)]))) {
+  const files = new Set(targets.values().flatMap((target) => exportFiles(target)));
+  for (const file of files) {
     if (isUnsupportedCodeExport(file)) throw new BuildError(errors.exportsUnsupportedExtension);
     const absolute = resolve(sourceDir, file);
     if (

@@ -73,11 +73,12 @@ export async function run(args: BuildArgs): Promise<RunResult> {
   const exports: ExportMap = packageJson.exports ?? new Map();
   const es = codeEntries(exports, "es");
   const cjs = codeEntries(exports, "cjs");
-  const sources = new Set([...es, ...cjs]);
+  const sources = es.union(cjs);
   const rawExports = new Set(
-    [...exports.values()].flatMap((target) =>
-      [...exportFiles(target)].filter((file) => !isCodeExport(file)),
-    ),
+    exports
+      .values()
+      .flatMap((target) => exportFiles(target))
+      .filter((file) => !isCodeExport(file)),
   );
   let copyManifest;
   let buildTypes;
@@ -85,8 +86,8 @@ export async function run(args: BuildArgs): Promise<RunResult> {
     copyManifest = await createCopyManifest(dirs, packageJson, rawExports);
     buildTypes = await prepareBuildTypesTask({
       entrypoints: {
-        es: new Set(Array.from(es, (file) => join(sourceDir, file))),
-        cjs: new Set(Array.from(cjs, (file) => join(sourceDir, file))),
+        es: new Set(es.values().map((file) => join(sourceDir, file))),
+        cjs: new Set(cjs.values().map((file) => join(sourceDir, file))),
       },
       dirs,
       packageJson,
@@ -144,10 +145,10 @@ export async function run(args: BuildArgs): Promise<RunResult> {
         });
       }
       const bins = new Map(
-        Array.from(packageJson.bin ?? [], ([name, file]) => [name, join(sourceDir, file)]),
+        packageJson.bin?.entries().map(([name, file]) => [name, join(sourceDir, file)]),
       );
       const builtBins = await binsTask({ outBinsDir, bins, buildOutput, outDir });
-      binsMap = new Map(Array.from(builtBins, ([file, name]) => [name, file]));
+      binsMap = new Map(builtBins.entries().map(([file, name]) => [name, file]));
     });
   }
 

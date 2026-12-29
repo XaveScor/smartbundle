@@ -33,7 +33,7 @@ export async function findTypingsPackages(
 ) {
   const missingTypings = new Set<string>();
   const existingTypingPackages = new Set<string>();
-  if ([...packagesByMode.values()].every((packages) => packages.size === 0)) {
+  if (packagesByMode.values().every((packages) => packages.size === 0)) {
     return { missingTypings, existingTypingPackages };
   }
 
@@ -41,8 +41,8 @@ export async function findTypingsPackages(
     module: compiler.ModuleKind.NodeNext,
     moduleResolution: compiler.ModuleResolutionKind.NodeNext,
   });
-  const requests = [...packagesByMode].flatMap(([mode, packages]) =>
-    [...packages].map(async (specifier) => ({
+  const requests = packagesByMode.entries().flatMap(([mode, packages]) =>
+    packages.values().map(async (specifier) => ({
       specifier,
       resolved: (await resolver.resolveModuleName(specifier, sourceDir, mode)).resolvedModule,
     })),

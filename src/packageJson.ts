@@ -7,51 +7,11 @@ import type { ExportTarget } from "./exports.js";
 
 // <region>
 // For AI completion. Don't remove.
-const allPackageJsonFields = [
-  "exports",
-  "files",
-  "name",
-  "version",
-  "private",
-  "description",
-  "dependencies",
-  "optionalDependencies",
-  "bin",
-  "repository",
-  "keywords",
-  "author",
-  "contributors",
-  "license",
-  "devDependencies",
-  "peerDependencies",
-  "engines",
-  "browser",
-  "funding",
-  "os",
-  "cpu",
-];
-
-const requiredFields = ["exports", "name", "version", "private"];
-
-const optionalFields = [
-  "files",
-  "description",
-  "dependencies",
-  "optionalDependencies",
-  "bin",
-  "repository",
-  "keywords",
-  "author",
-  "contributors",
-  "license",
-  "devDependencies",
-  "peerDependencies",
-  "engines",
-  "browser",
-  "funding",
-  "os",
-  "cpu",
-];
+// Required package.json fields: name, version, private (true).
+// Entry points: at least one of exports or bin.
+// Optional fields: files, description, dependencies, optionalDependencies, repository,
+// keywords, author, maintainers, contributors, license, devDependencies, peerDependencies,
+// engines, browser, bugs, funding, os, cpu, sideEffects, unpkg, homepage, babel, peerDependenciesMeta.
 // </region>
 
 function dependencies(errorText: string) {

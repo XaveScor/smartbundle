@@ -1,1 +1,1 @@
-{"version":3,"file":"entrypoint.mjs","names":[],"sources":["src/fixtures/4-babel-support/entrypoint.ts"],"sourcesContent":["export const a = 1;\n"],"mappings":";AAAA,IAAa,IAAI"}
+{"version":3,"file":"entrypoint.mjs","names":["a"],"sources":["src/fixtures/4-babel-support/entrypoint.ts"],"sourcesContent":["export const a = 1;\n"],"mappings":";AAAA,IAAaA,IAAI"}

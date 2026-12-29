@@ -112,7 +112,7 @@ describe("babelPlugin", () => {
     expect(babel.calls).toEqual(["/proj/entry.ts"]);
 
     const result = await getHook(plugin, "transform").call(
-      transformCtx(),
+      { getCombinedSourcemap: () => ({ sources: [null, "other.ts"], mappings: "ACAA" }) },
       "export const a = 1;",
       "/proj/entry.ts",
     );
@@ -123,6 +123,7 @@ describe("babelPlugin", () => {
         filename: "/proj/entry.ts",
         cwd: "/proj",
         root: "/proj",
+        inputSourceMap: { sources: ["/proj/entry.ts", "other.ts"], mappings: "ACAA" },
       }),
     );
   });

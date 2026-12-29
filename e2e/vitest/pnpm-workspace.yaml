@@ -4,3 +4,8 @@ packages:
   - "5.1.2"
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - "@isaacs/nonrecursive-glob-match@1.1.14"
+  - glob@15.0.19
+  - minimatch@11.0.30
+  - path-scurry@4.1.8

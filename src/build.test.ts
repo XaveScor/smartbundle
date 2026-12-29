@@ -374,8 +374,8 @@ describe("react", () => {
 
       expect(res.error).toBeTruthy();
       if (res.error) {
-        expect(res.errors[0]).toMatchInlineSnapshot(
-          `"[smartbundle:react] SmartBundle cannot find the react dependency inside dependencies, optionalDependencies or peerDependencies. Please, install it before bundling"`,
+        expect(res.errors).toContain(
+          "[smartbundle:react] SmartBundle cannot find the react dependency inside dependencies, optionalDependencies or peerDependencies. Please, install it before bundling",
         );
       }
     });

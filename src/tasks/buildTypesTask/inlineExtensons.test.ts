@@ -33,7 +33,7 @@ function inlineExtensionsCjs(api: API, input: string, fileExists: FileExists) {
 
 const inputExts = [".js", ".mjs", ".cjs"];
 
-const fileExists: FileExists = (path) => true;
+const fileExists: FileExists = () => true;
 const fileIndexExists: FileExists = (path) => path.includes("index");
 
 describe("inlineExtensionsMjs", () => {

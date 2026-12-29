@@ -1,10 +1,7 @@
 import { PrettyError } from "../../PrettyErrors.js";
 
 export class ImportError extends PrettyError {
-  private constructor(
-    private importName: string,
-    private path: string | undefined,
-  ) {
+  private constructor(importName: string, path: string | undefined) {
     super(
       `ImportError: The "${importName}" library is marked as an optional dependency.\n` +
         `It cannot be imported directly in:\n` +

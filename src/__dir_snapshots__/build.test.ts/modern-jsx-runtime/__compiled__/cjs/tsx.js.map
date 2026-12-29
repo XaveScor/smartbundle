@@ -1,1 +1,1 @@
-{"version":3,"file":"tsx.js","names":[],"sources":["src/fixtures/react-modern-transform/tsx.tsx"],"sourcesContent":["export const Component = () => <div>jsx</div>;\n"],"mappings":";;;;AAAA,IAAa,kBAAkB,iBAAA,GAAA,kBAAA,IAAA,CAAC,OAAD,EAAA,UAAK,MAAQ,CAAA"}
+{"version":3,"file":"tsx.js","names":["_jsx"],"sources":["src/fixtures/react-modern-transform/tsx.tsx"],"sourcesContent":["export const Component = () => <div>jsx</div>;\n"],"mappings":";;;;AAAA,IAAa,kBAAkBA,iBAAAA,GAAAA,kBAAAA,IAAAA,CAAC,OAAD,EAAA,UAAK,MAAQ,CAAA"}

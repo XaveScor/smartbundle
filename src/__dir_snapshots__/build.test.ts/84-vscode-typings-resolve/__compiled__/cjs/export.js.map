@@ -1,1 +1,1 @@
-{"version":3,"file":"export.js","names":[],"sources":["src/fixtures/84-vscode-typings-resolve/export.ts"],"sourcesContent":["export const a = 1;\n"],"mappings":";;AAAA,IAAa,IAAI"}
+{"version":3,"file":"export.js","names":[],"sources":["src/fixtures/84-vscode-typings-resolve/export.ts"],"sourcesContent":["export const a = 1;\n"],"mappings":";;;AAAA,IAAa,IAAI"}

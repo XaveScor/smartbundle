@@ -139,7 +139,11 @@ export function babelPlugin({ packageJson, dirs, modules }: BabelPluginOptions):
           cwd: dirs.sourceDir,
           root: dirs.sourceDir,
           sourceMaps: true,
-          inputSourceMap: map,
+          // Rolldown allows unnamed sources. Keep their indices intact for Babel.
+          inputSourceMap: map && {
+            ...map,
+            sources: map.sources.map((source) => source ?? id),
+          },
         });
       } catch (e) {
         throw new Error(

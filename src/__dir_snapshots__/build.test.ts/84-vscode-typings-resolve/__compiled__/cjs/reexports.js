@@ -4,9 +4,8 @@ Object.defineProperties(exports, {
 	[Symbol.toStringTag]: { value: "Module" }
 });
 const require_export = require("./export.js");
-//#region src/fixtures/84-vscode-typings-resolve/reexports.ts
+// src/fixtures/84-vscode-typings-resolve/reexports.ts
 var reexports_default = Promise.resolve().then(() => require("./export.js"));
-//#endregion
 exports.a = require_export.a;
 exports.default = reexports_default;
 

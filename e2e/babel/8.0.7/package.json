@@ -1,0 +1,16 @@
+{
+  "name": "smartbundle-babel-8-0-7",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "smartbundle": "file:../../../dist"
+  },
+  "devDependencies": {
+    "@babel/core": "8.0.7"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  }
+}

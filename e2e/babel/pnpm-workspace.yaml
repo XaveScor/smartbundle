@@ -1,0 +1,5 @@
+packages:
+  - "7.29.7"
+  - "8.0.7"
+allowBuilds:
+  esbuild: true

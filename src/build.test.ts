@@ -1,10 +1,11 @@
 import { describe, expect } from "vitest";
+import { directory } from "vitest-directory-snapshot";
 import { run } from "./index.js";
 import { $ } from "zx";
 import { expectBuildSnapshot, test } from "./test-utils.js";
 import { disableLog } from "./log.js";
 import { errors } from "./errors.js";
-import { mkdir, rm, symlink } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -154,7 +155,9 @@ describe("build", () => {
     await expectBuildSnapshot(tmpDir, "raw-only-package");
   });
 
-  test("fails when TypeScript cannot emit declarations", async ({ tmpDir }) => {
+  test("keeps previous output when TypeScript cannot emit declarations", async ({ tmpDir }) => {
+    const previousOutput = join(tmpDir, "previous-build.txt");
+    await writeFile(previousOutput, "keep");
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/typescript-emit-error",
@@ -165,6 +168,7 @@ describe("build", () => {
       expect(res.errors[0]).toContain("TypeScript declaration emit failed:");
       expect(res.errors[0]).toContain("index.ts");
     }
+    expect(await readFile(previousOutput, "utf8")).toBe("keep");
   });
 });
 
@@ -250,7 +254,7 @@ describe("bugs", () => {
   test("4-babel-support", async ({ tmpDir }) => {
     const sourceDir = "./src/fixtures/4-babel-support";
 
-    $.sync`pnpm install --dir ${sourceDir}`;
+    await $`pnpm install --dir ${sourceDir} --frozen-lockfile`;
 
     const res = await run({
       outputDir: tmpDir,
@@ -261,18 +265,25 @@ describe("bugs", () => {
     await expectBuildSnapshot(tmpDir, "4-babel-support");
   });
 
-  test("179-babel-8-support", async ({ tmpDir }: { tmpDir: string }) => {
+  test("179-babel-8-support", async ({ tmpDir }) => {
     const sourceDir = "./src/fixtures/179-babel-8-support";
+    const dependencyDir = join(tmpDir, "project");
+    const outputDir = directory(join(tmpDir, "dist"));
+    const packagePath = join(dependencyDir, "package.json");
 
-    $.sync`pnpm install --dir ${sourceDir}`;
+    await mkdir(dependencyDir);
+    await copyFile(join(sourceDir, "package.json"), packagePath);
+    await copyFile(join(sourceDir, "pnpm-lock.yaml"), join(dependencyDir, "pnpm-lock.yaml"));
+    await $`pnpm install --dir ${dependencyDir} --ignore-workspace --frozen-lockfile`;
 
     const res = await run({
-      outputDir: tmpDir,
+      outputDir,
       sourceDir,
+      packagePath,
     });
 
-    expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    expect(res.error, res.error ? String(res.errors[0]) : undefined).toBe(false);
+    await expectBuildSnapshot(outputDir, "179-babel-8-support");
   });
 
   test("109-validate-dts-imports", async ({ tmpDir }: { tmpDir: string }) => {
@@ -332,7 +343,7 @@ describe("bugs", () => {
     expect(res.error).toBeTruthy();
     if (res.error) {
       expect(res.errors[0]).toMatchInlineSnapshot(
-        `"SmartBundle found a .ts entrypoint but requires "typescript@>=5.0.0 <8.0.0" to build .d.ts files. Please install it with \`npm install --save-dev "typescript@>=5.0.0 <8.0.0"\`. TypeScript 7 projects must also install "@typescript/typescript6"."`,
+        `"SmartBundle requires a local "typescript@~7.1.2" to build .d.ts files. Install it with \`npm install --save-dev "typescript@~7.1.2"\`."`,
       );
     }
   });

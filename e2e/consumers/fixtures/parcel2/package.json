@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "parcel": "2.16.4",
+    "playwright": "1.64.0"
+  }
+}

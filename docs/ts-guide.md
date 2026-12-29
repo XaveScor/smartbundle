@@ -9,46 +9,31 @@
   - [Bin Field Example](#bin-field-example)
   - [Exports Field Example](#exports-field-example)
 
-This guide explains how SmartBundle integrates with TypeScript to produce consistent and reliable builds. SmartBundle supports TypeScript 5, 6, and 7 by requiring a specific TS configuration and by extending package.json semantics. In addition to outlining how to install and configure TypeScript, this guide explains how fields such as bin and exports are interpreted—similar to our JavaScript workflows but with TS-aware adjustments.
+SmartBundle uses TypeScript 7.1 to build library declarations. The resulting packages can still be consumed by TypeScript 5, 6, and 7.
 
 For detailed information on how SmartBundle extends package.json semantics, refer to our [package.json guide](./package-json.md).
 
 ## Requirements & Setup
 
-- Supported TypeScript versions: **>= 5.0.0 < 8.0.0**.
-- To enable TypeScript support in your project, simply install TypeScript:
+Install TypeScript locally in the project you are building:
 
 ```bash
-npm install --save-dev "typescript@>=5.0.0 <8.0.0"
+npm install --save-dev "typescript@~7.1.2"
 ```
 
-SmartBundle detects and uses the locally installed TypeScript.
-
-### TypeScript 7
-
-TypeScript 7.0 does not provide the stable compiler API that SmartBundle uses to emit and transform declaration files. TypeScript 7 projects must install Microsoft's compatibility bridge alongside TypeScript:
-
-```bash
-npm install --save-dev "typescript@>=7.0.0 <8.0.0" @typescript/typescript6
-```
-
-SmartBundle detects the actual TypeScript version installed in the project. For TypeScript 5 and 6 it uses that package's compiler API. For TypeScript 7 it uses `@typescript/typescript6` for declaration emit and declaration-file transforms; the project's `tsc` command remains TypeScript 7.
+When upgrading an existing build, remove the `@typescript/typescript6` bridge. For old build configurations using `moduleResolution: "node"` or `"node10"`, use `"bundler"` with `"module": "ESNext"` or use `"NodeNext"` for both options. See Microsoft's [TypeScript 7 breaking changes](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#updates-since-5-x-and-new-behaviors-from-6-0) for other removed options.
 
 ## Compatibility Matrix
 
 | Built with | Consumed with | bundler | node10 | node16 ESM | node16 CommonJS |
 | ---------- | ------------- | :-----: | :----: | :--------: | :-------------: |
-| TS 5.9.3   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 5.9.3   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 5.9.3   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
-| TS 6.0.3   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 6.0.3   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 6.0.3   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
-| TS 7.0.2   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 7.0.2   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 7.0.2   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 5.0.4      |    ✔    |   ✔    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 7.1.2      |    ✔    |   -    |     ✔      |        ✔        |
 
-Each supported combination is tested end to end: SmartBundle builds the library with the listed build version, then the listed consumer version type-checks an isolated project against the generated package. The matrix uses the latest release of each supported TypeScript major. TypeScript 7 consumers do not provide the removed `node10` resolution strategy.
+Each consumer type-checks the same built package in an isolated project with `skipLibCheck: false`. TypeScript 5 and 6 consumers can still use `node10`.
 
 ## TypeScript Configuration: verbatimModuleSyntax
 

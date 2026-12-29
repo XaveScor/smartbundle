@@ -4,7 +4,7 @@ import { runCli } from "./root.js";
 function setup() {
   let stdout = "";
   let stderr = "";
-  const runBuild = vi.fn(async () => 0);
+  const runBuild = vi.fn(async (): Promise<0 | 1> => 0);
   const runSkill = vi.fn(async () => 0);
   const execute = (argv: string[]) =>
     runCli(argv, {

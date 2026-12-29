@@ -13,6 +13,6 @@
     "@types/dep": "*",
     "@types/dynamicDep": "*",
     "@types/importDep": "*",
-    "typescript": "^6.0.3"
+    "typescript": "7.1.2"
   }
 }

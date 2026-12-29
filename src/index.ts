@@ -5,12 +5,12 @@ import { type ExportsObject, writePackageJson } from "./writePackageJson.js";
 import { resolveDirs } from "./resolveDirs.js";
 import { createViteConfig } from "./createViteConfig.js";
 import { copyStaticFilesTask, createCopyManifest } from "./tasks/copyStaticFilesTask.js";
-import { buildTypesTask } from "./tasks/buildTypesTask/buildTypesTask.js";
+import { prepareBuildTypesTask } from "./tasks/buildTypesTask/buildTypesTask.js";
 import { BuildError } from "./error.js";
 import { jsFilesTask } from "./tasks/jsFilesTask.js";
 import { binsTask } from "./tasks/binsTask.js";
 import { detectModules } from "./detectModules.js";
-import { disableLog, lineLog, log, okLog } from "./log.js";
+import { disableLog, lineLog, log } from "./log.js";
 import { runSettled, type Task } from "./pipeline.js";
 import { type BuildArgs } from "./buildArgs.js";
 import { viteTask } from "./tasks/viteTask.js";
@@ -89,39 +89,40 @@ export async function run(args: BuildArgs): Promise<RunResult> {
     exportsMap.set(name, { raw: target });
   }
   let copyManifest;
+  let buildTypes;
   try {
     copyManifest = await createCopyManifest(dirs, packageJson, rawExports);
+    buildTypes = await prepareBuildTypesTask({ entrypoints, dirs, packageJson });
   } catch (error) {
-    const message = error instanceof BuildError ? error.error : String(error);
+    const message =
+      error instanceof BuildError
+        ? error.error
+        : error instanceof Error
+          ? error.message
+          : String(error);
     return { error: true, errors: [message] };
   }
 
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
 
-  const tasks: Task<unknown>[] = [
-    () =>
-      buildTypesTask({
-        dirs,
-        packageJson,
-        entrypoints,
-        modules,
-      }).then(({ entrypointToEsDtsMap, entrypointToCjsDtsMap }) => {
-        for (const [entrypoint, dts] of entrypointToEsDtsMap) {
-          setExports(exportsMap, entrypoint, (entry) => {
-            entry.dmts = "./" + relative(outDir, dts);
-            return entry;
-          });
-        }
+  const tasks: Task<unknown>[] = [];
+  if (buildTypes) {
+    for (const [entrypoint, dts] of buildTypes.entrypointToEsDtsMap) {
+      setExports(exportsMap, entrypoint, (entry) => {
+        entry.dmts = "./" + relative(outDir, dts);
+        return entry;
+      });
+    }
 
-        for (const [entrypoint, dts] of entrypointToCjsDtsMap) {
-          setExports(exportsMap, entrypoint, (entry) => {
-            entry.dcts = "./" + relative(outDir, dts);
-            return entry;
-          });
-        }
-      }),
-  ];
+    for (const [entrypoint, dts] of buildTypes.entrypointToCjsDtsMap) {
+      setExports(exportsMap, entrypoint, (entry) => {
+        entry.dcts = "./" + relative(outDir, dts);
+        return entry;
+      });
+    }
+    tasks.push(buildTypes.write);
+  }
 
   if (entrypoints.size > 0 || bins.size > 0) {
     tasks.push(() =>

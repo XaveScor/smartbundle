@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "commonjs",
+  "devDependencies": {
+    "browserify": "17.0.1"
+  }
+}

@@ -9,7 +9,7 @@ test("flattens rejected reasons from nested task results", () => {
       { status: "fulfilled", value: undefined },
       { status: "rejected", reason: "second" },
     ],
-  ] as const;
+  ] satisfies Parameters<typeof promiseSettledResultErrors>[0];
 
   expect(promiseSettledResultErrors(results)).toEqual([first, "second"]);
 });

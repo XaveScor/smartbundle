@@ -6,6 +6,6 @@
   "private": true,
   "devDependencies": {
     "@babel/core": "^8.0.0",
-    "typescript": "^6.0.3"
+    "typescript": "7.1.2"
   }
 }

@@ -1,0 +1,15 @@
+{
+  "name": "smartbundle-consumer-lib",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": true,
+  "exports": {
+    ".": "./index.js",
+    "./subpath": "./subpath.js",
+    "./default-only": "./default-only.js",
+    "./named-only": "./named-only.js",
+    "./effect": "./effect.js",
+    "./dynamic-effect": "./dynamic-effect.js"
+  }
+}

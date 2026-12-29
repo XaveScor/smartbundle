@@ -1,125 +1,81 @@
-import type * as TS from "@typescript/typescript6";
-import { join } from "node:path";
-
-// It needs for VSCode. It cannot resolve the import/export if it has no extension
+import { posix } from "node:path";
+import type { Node, SourceFile } from "typescript/ast";
+import type { TypeScript } from "./loadTypescript.js";
 
 export type FileExists = (path: string) => boolean;
+export type DeclarationExtension = ".d.ts" | ".d.mts";
 
-function transformAndExtractImports(
-  ts: typeof import("@typescript/typescript6"),
-  content: string,
-  ext: string,
-  dtsExt: string,
-  fileExists: FileExists,
+type Specifier = {
+  text: string;
+  start: number;
+  end: number;
+};
+
+export function collectModuleSpecifiers(
+  file: SourceFile,
+  { ast, syntax }: Pick<TypeScript, "ast" | "syntax">,
 ) {
-  function addExtension(
-    ts: typeof import("@typescript/typescript6"),
-    node: TS.StringLiteral,
-    ext: string,
-    dtsExt: string,
-    fileExists: FileExists,
-  ): TS.StringLiteral {
-    const importPath = node.text;
+  const specifiers: Specifier[] = [];
 
-    if (!importPath.startsWith(".")) {
-      return node;
+  function visit(node: Node) {
+    let specifier;
+    if (syntax.isImportDeclaration(node) || syntax.isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (syntax.isImportTypeNode(node) && syntax.isLiteralTypeNode(node.argument)) {
+      specifier = node.argument.literal;
+    } else if (
+      syntax.isCallExpression(node) &&
+      node.expression.kind === ast.SyntaxKind.ImportKeyword
+    ) {
+      specifier = node.arguments[0];
     }
 
-    const cleanedImportPath = importPath.replace(/\.[cm]?js$/, "");
-
-    if (fileExists(`${cleanedImportPath}${dtsExt}`)) {
-      return ts.factory.createStringLiteral(`${cleanedImportPath}${ext}`);
+    if (specifier && syntax.isStringLiteral(specifier)) {
+      specifiers.push({
+        text: specifier.text,
+        start: specifier.getStart(file),
+        end: specifier.end,
+      });
     }
-
-    if (fileExists("./" + join(cleanedImportPath, `index${dtsExt}`))) {
-      return ts.factory.createStringLiteral("./" + join(cleanedImportPath, `index${ext}`));
-    }
-
-    return node; // Return the original node if no modification was made
+    node.forEachChild(visit);
   }
 
-  const sourceFile = ts.createSourceFile("temp.ts", content, ts.ScriptTarget.ESNext, true);
-
-  const transformer: TS.TransformerFactory<TS.SourceFile> = (context) => (rootNode) => {
-    function visit(node: TS.Node): TS.Node {
-      // export {} from "moduleSpecifier";
-      if (ts.isExportDeclaration(node)) {
-        const moduleSpecifier = node.moduleSpecifier;
-        if (moduleSpecifier && ts.isStringLiteral(moduleSpecifier)) {
-          const updatedSpecifier = addExtension(ts, moduleSpecifier, ext, dtsExt, fileExists);
-          return ts.factory.updateExportDeclaration(
-            node,
-            node.modifiers,
-            node.isTypeOnly,
-            node.exportClause,
-            updatedSpecifier,
-            node.attributes,
-          );
-        }
-      }
-
-      // import {} from "moduleSpecifier";
-      if (ts.isImportDeclaration(node)) {
-        const moduleSpecifier = node.moduleSpecifier;
-        if (moduleSpecifier && ts.isStringLiteral(moduleSpecifier)) {
-          const updatedSpecifier = addExtension(ts, moduleSpecifier, ext, dtsExt, fileExists);
-          return ts.factory.updateImportDeclaration(
-            node,
-            node.modifiers,
-            node.importClause,
-            updatedSpecifier,
-            node.attributes,
-          );
-        }
-      }
-
-      // import("argument");
-      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        const [argument] = node.arguments;
-        if (argument && ts.isStringLiteral(argument)) {
-          const updatedArgument = addExtension(ts, argument, ext, dtsExt, fileExists);
-          return ts.factory.updateCallExpression(node, node.expression, node.typeArguments, [
-            updatedArgument,
-          ]);
-        }
-      }
-
-      // Generic<import("node")>;
-      if (
-        ts.isStringLiteral(node) &&
-        ts.isLiteralTypeNode(node.parent) &&
-        node.parent.parent.kind === ts.SyntaxKind.ImportType
-      ) {
-        return addExtension(ts, node, ext, dtsExt, fileExists);
-      }
-
-      return ts.visitEachChild(node, visit, context);
-    }
-
-    return ts.visitNode(rootNode, visit) as TS.SourceFile;
-  };
-
-  const result = ts.transform(sourceFile, [transformer]);
-  const printer = ts.createPrinter();
-  const transformedSourceFile = result.transformed[0];
-  const output = printer.printFile(transformedSourceFile);
-  result.dispose();
-
-  return output;
+  visit(file);
+  return specifiers;
 }
 
-export function inlineExtensionsMjs(
-  ts: typeof import("@typescript/typescript6"),
-  content: string,
-  fileExists: FileExists,
-) {
-  return transformAndExtractImports(ts, content, ".mjs", ".d.mts", fileExists);
+function updateSpecifier(text: string, extension: DeclarationExtension, fileExists: FileExists) {
+  if (!text.startsWith(".")) return text;
+
+  const jsExtension = extension === ".d.mts" ? ".mjs" : ".js";
+  const stem = text.replace(/\.[cm]?js$/, "");
+  if (fileExists(`${stem}${extension}`)) return `${stem}${jsExtension}`;
+
+  const index = posix.join(stem, "index");
+  const relativeIndex = index.startsWith("../") ? index : `./${index}`;
+  if (fileExists(`${relativeIndex}${extension}`)) return `${relativeIndex}${jsExtension}`;
+
+  return text;
 }
 
-export function inlineExtensionsCjs(
-  ts: typeof import("@typescript/typescript6"),
+export function inlineExtensions(
   content: string,
+  specifiers: readonly Specifier[],
+  extension: DeclarationExtension,
   fileExists: FileExists,
 ) {
-  return transformAndExtractImports(ts, content, ".js", ".d.ts", fileExists);
+  const imports: string[] = [];
+  const parts: string[] = [];
+  let offset = 0;
+
+  for (const { text, start, end } of specifiers) {
+    const updated = updateSpecifier(text, extension, fileExists);
+    imports.push(updated);
+    if (updated === text) continue;
+    parts.push(content.slice(offset, start), JSON.stringify(updated));
+    offset = end;
+  }
+
+  parts.push(content.slice(offset));
+  return { content: parts.join(""), imports };
 }

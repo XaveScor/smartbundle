@@ -3,14 +3,16 @@ import type { PackageJson } from "../../packageJson.js";
 import { importsPlugin } from "./index.js";
 import { ImportError } from "./ImportError.js";
 
-const packageJson = {
+const packageJson: PackageJson = {
   name: "current-package",
+  version: "1.0.0",
+  private: true,
   dependencies: { dependency: "1.0.0" },
   optionalDependencies: {
     optional: "1.0.0",
     "@scope/optional": "1.0.0",
   },
-} as PackageJson;
+};
 
 function hook(name: "resolveId" | "resolveDynamicImport") {
   const value = importsPlugin(packageJson)[name];

@@ -104,17 +104,13 @@ SmartBundle is guaranteed to work on all active and maintenance LTS releases, pl
 
 | Built with | Consumed with | bundler | node10 | node16 ESM | node16 CommonJS |
 | ---------- | ------------- | :-----: | :----: | :--------: | :-------------: |
-| TS 5.9.3   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 5.9.3   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 5.9.3   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
-| TS 6.0.3   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 6.0.3   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 6.0.3   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
-| TS 7.0.2   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 7.0.2   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
-| TS 7.0.2   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 5.0.4      |    ✔    |   ✔    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 5.9.3      |    ✔    |   ✔    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 6.0.3      |    ✔    |   ✔    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 7.0.2      |    ✔    |   -    |     ✔      |        ✔        |
+| TS 7.1.2   | TS 7.1.2      |    ✔    |   -    |     ✔      |        ✔        |
 
-Each supported combination builds the test package with the listed build version and then type-checks an isolated consumer with the listed consumer version. The matrix tests the latest release of each supported TypeScript major. TypeScript 7 builds use `@typescript/typescript6` for SmartBundle's compiler API. TypeScript 7 consumers do not support the removed `node10` resolution strategy.
+Each consumer type-checks the same built package in an isolated project with `skipLibCheck: false`. TypeScript 7 consumers do not support the removed `node10` resolution strategy.
 
 We aim to support as many bundlers and runtimes as possible. If the bundled package doesn't work with your bundler, please let us know.
 
@@ -124,19 +120,13 @@ SmartBundle automatically detects and integrates with your tools - just add what
 
 ### TypeScript
 
-SmartBundle supports TypeScript 5, 6, and 7. Install TypeScript as a dev dependency and start creating `.ts` files:
+To build a package with TypeScript exports, install TypeScript 7.1 in the project you are building:
 
 ```sh
-npm install --save-dev "typescript@>=5.0.0 <8.0.0"
+npm install --save-dev "typescript@~7.1.2"
 ```
 
-TypeScript 7.0 does not expose the compiler API that SmartBundle needs to generate declarations. TypeScript 7 projects must also install the official TypeScript 6 compatibility bridge:
-
-```sh
-npm install --save-dev "typescript@>=7.0.0 <8.0.0" @typescript/typescript6
-```
-
-SmartBundle continues to use the project's TypeScript API directly on TypeScript 5 and 6. On TypeScript 7 it uses the bridge only for declaration emit and declaration-file transforms.
+The built package can still be consumed on TypeScript 5, 6, and 7. JavaScript builds and SmartBundle's Vitest configuration helper don't require the declaration compiler.
 
 ### Babel
 

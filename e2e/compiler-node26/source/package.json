@@ -1,0 +1,13 @@
+{
+  "name": "compiler-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./subroute": "./subroute.ts"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

@@ -1,3 +1,5 @@
+export const typescriptBuildRange = "~7.1.2";
+
 export const errors = {
   exportsRequired:
     "The `exports` or `bin` field is required. Please, verify the value. More info: https://nodejs.org/api/packages.html#package-entry-points",
@@ -27,8 +29,7 @@ export const errors = {
     "The `bin` field must be a path or Record<string, FilePath>. Please, verify the value. More info: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#bin",
   rollupError:
     "An error occurred while building the package. Please, report it to the issues on GitHub",
-  typescriptNotFound:
-    'SmartBundle found a .ts entrypoint but requires "typescript@>=5.0.0 <8.0.0" to build .d.ts files. Please install it with `npm install --save-dev "typescript@>=5.0.0 <8.0.0"`. TypeScript 7 projects must also install "@typescript/typescript6".',
+  typescriptNotFound: `SmartBundle requires a local "typescript@${typescriptBuildRange}" to build .d.ts files. Install it with \`npm install --save-dev "typescript@${typescriptBuildRange}"\`.`,
   optionalDependenciesInvalid:
     "The `optionalDependencies` field must be an Object<string, string>. Please, verify the value. More info: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#optionaldependencies",
   repositoryInvalid:

@@ -1,0 +1,4 @@
+overrides:
+  # json-sourcemap requests an undeclared dialect, which Lezer 1.4.14 rejects.
+  # https://github.com/parcel-bundler/parcel/issues/10422
+  "@lezer/lr": 1.4.13

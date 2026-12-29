@@ -1,11 +1,9 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
-import * as fss from "node:fs";
 import { tmpdir } from "node:os";
-import { describe, test, expect, beforeAll, afterAll } from "vitest";
+import { describe, test, expect, beforeAll, afterAll, onTestFinished } from "vitest";
 import { $ } from "zx";
 import { run } from "../src/index.js";
-import { existsSync } from "node:fs";
 
 function buildBaseImage(path: string) {
   const dockerOutput = $.sync`docker build -q ${path} | sed 's/^.*://'`.text();
@@ -13,24 +11,18 @@ function buildBaseImage(path: string) {
 }
 
 // We need to copy the files only if they don't exist in the destination directory
-function copyDirectory(srcDir: string, destDir: string) {
-  fss.mkdirSync(destDir, { recursive: true });
-
-  for (const file of fss.readdirSync(srcDir)) {
-    const srcFile = path.join(srcDir, file);
-    const destFile = path.join(destDir, file);
-
-    if (fss.statSync(srcFile).isDirectory()) {
-      copyDirectory(srcFile, destFile);
-    } else if (!existsSync(destFile)) {
-      fss.copyFileSync(srcFile, destFile);
-    }
-  }
-}
-
-async function prepareTestDir(testDirPath: string) {
-  $.sync`git checkout -- ${testDirPath}`;
-  await copyDirectory(path.resolve(import.meta.dirname, "common"), testDirPath);
+async function prepareTestDir(fixture: string) {
+  const testDirPath = await fs.mkdtemp(path.join(tmpdir(), `smartbundle-${fixture}-`));
+  onTestFinished(() => fs.rm(testDirPath, { recursive: true, force: true }));
+  await fs.cp(path.resolve(import.meta.dirname, fixture), testDirPath, {
+    recursive: true,
+    filter: (source) => path.basename(source) !== "node_modules",
+  });
+  await fs.cp(path.resolve(import.meta.dirname, "common"), testDirPath, {
+    recursive: true,
+    force: false,
+  });
+  return testDirPath;
 }
 
 describe("e2e", () => {
@@ -46,10 +38,12 @@ describe("e2e", () => {
       result.error ? String(result.errors[0]) : undefined,
     ).toBe(false);
   });
+  afterAll(async () => {
+    if (testLibDir) await fs.rm(testLibDir, { recursive: true, force: true });
+  });
 
   test("bun", async () => {
-    const testDirPath = path.resolve(import.meta.dirname, "bun");
-    await prepareTestDir(testDirPath);
+    const testDirPath = await prepareTestDir("bun");
     const dockerHash = buildBaseImage(testDirPath);
 
     expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -88,8 +82,7 @@ describe("e2e", () => {
 
   describe("node", () => {
     test("v18", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "node18");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("node18");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -127,8 +120,7 @@ describe("e2e", () => {
     });
 
     test("v20", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "node20");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("node20");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -166,8 +158,7 @@ describe("e2e", () => {
     });
 
     test("v22", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "node22");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("node22");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -205,8 +196,7 @@ describe("e2e", () => {
     });
 
     test("v24", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "node24");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("node24");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -246,8 +236,7 @@ describe("e2e", () => {
 
   describe("webpack", () => {
     test("v4", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "webpack4");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("webpack4");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -288,8 +277,7 @@ describe("e2e", () => {
     });
 
     test("v5", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "webpack5");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("webpack5");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect($.sync`docker run -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -336,8 +324,7 @@ describe("e2e", () => {
   });
 
   test("rspack", async () => {
-    const testDirPath = path.resolve(import.meta.dirname, "rspack");
-    await prepareTestDir(testDirPath);
+    const testDirPath = await prepareTestDir("rspack");
     const dockerHash = buildBaseImage(testDirPath);
 
     expect($.sync`docker run  -v ${testLibDir}:/test-lib ${dockerHash}`.text())
@@ -384,8 +371,7 @@ describe("e2e", () => {
 
   describe("metro", () => {
     test("v0.81", async () => {
-      const testDirPath = path.resolve(import.meta.dirname, "metro0_81");
-      await prepareTestDir(testDirPath);
+      const testDirPath = await prepareTestDir("metro0_81");
       const dockerHash = buildBaseImage(testDirPath);
 
       expect(
@@ -411,149 +397,72 @@ describe("e2e", () => {
     });
   });
 
-  describe("typescript", () => {
+  describe("TypeScript 7.1.2 output", () => {
     const allModuleResolutions = [
       "node10",
       "bundler",
       "node16cjs",
       "node16es",
     ] as const;
-    const typescriptVersions = ["5.9.3", "6.0.3", "7.0.2"] as const;
+    const typescriptVersions = ["5.0.4", "5.9.3", "6.0.3", "7.0.2", "7.1.2"] as const;
 
-    for (const buildVersion of typescriptVersions) {
-      describe(`built with TypeScript ${buildVersion}`, () => {
-        let testDirPath = "";
-        let builtPackageDirPath = "";
+    for (const consumerVersion of typescriptVersions) {
+      const moduleResolutions = consumerVersion.startsWith("7.")
+        ? allModuleResolutions.filter((resolution) => resolution !== "node10")
+        : allModuleResolutions;
+
+      describe(`consumed with TypeScript ${consumerVersion}`, () => {
+        let consumerDirPath = "";
 
         beforeAll(async () => {
-          testDirPath = await fs.realpath(
-            await fs.mkdtemp(
-              path.join(tmpdir(), `smartbundle-typescript-${buildVersion}-`),
-            ),
-          );
-          const sourceDirPath = path.join(testDirPath, "source");
-          builtPackageDirPath = path.join(testDirPath, "test-lib");
-          copyDirectory(
-            path.resolve(import.meta.dirname, "test-lib"),
-            sourceDirPath,
-          );
-
-          const sourcePackagePath = path.join(sourceDirPath, "package.json");
-          const sourcePackage = JSON.parse(
-            await fs.readFile(sourcePackagePath, "utf8"),
-          );
-          sourcePackage.devDependencies = {
-            typescript: buildVersion,
-            ...(buildVersion.startsWith("7.")
-              ? { "@typescript/typescript6": "6.0.2" }
-              : {}),
-          };
+          consumerDirPath = await fs.mkdtemp(path.join(tmpdir(), `smartbundle-ts-${consumerVersion}-`));
           await fs.writeFile(
-            sourcePackagePath,
-            JSON.stringify(sourcePackage, null, 2),
+            path.join(consumerDirPath, "package.json"),
+            JSON.stringify({
+              private: true,
+              dependencies: { "test-lib": `file:${testLibDir}` },
+              devDependencies: { typescript: consumerVersion },
+            }),
           );
-          $.sync`pnpm --dir ${sourceDirPath} install --silent --ignore-workspace --lockfile=false`;
 
-          const buildResult = await run({
-            sourceDir: sourceDirPath,
-            outputDir: builtPackageDirPath,
-          });
-          expect(
-            buildResult.error,
-            buildResult.error ? String(buildResult.errors[0]) : undefined,
-          ).toBe(false);
+          for (const moduleResolution of moduleResolutions) {
+            const fixtureDirPath = path.resolve(import.meta.dirname, "typescript", moduleResolution);
+            const resolutionDirPath = path.join(consumerDirPath, moduleResolution);
+            await fs.mkdir(resolutionDirPath);
+            await Promise.all([
+              fs.copyFile(path.join(fixtureDirPath, "index.ts"), path.join(resolutionDirPath, "index.ts")),
+              fs.copyFile(
+                path.join(fixtureDirPath, "tsconfig.json"),
+                path.join(resolutionDirPath, "tsconfig.json"),
+              ),
+            ]);
+
+            if (moduleResolution.startsWith("node16")) {
+              await fs.writeFile(
+                path.join(resolutionDirPath, "package.json"),
+                JSON.stringify({ type: moduleResolution === "node16es" ? "module" : "commonjs" }),
+              );
+            }
+          }
+
+          $.sync`pnpm --dir ${consumerDirPath} install --silent --ignore-workspace --lockfile=false`;
         }, 60_000);
 
         afterAll(async () => {
-          await fs.rm(testDirPath, { recursive: true, force: true });
+          if (consumerDirPath) await fs.rm(consumerDirPath, { recursive: true, force: true });
         });
 
-        for (const consumerVersion of typescriptVersions) {
-          const moduleResolutions = consumerVersion.startsWith("7.")
-            ? allModuleResolutions.filter(
-                (resolution) => resolution !== "node10",
-              )
-            : allModuleResolutions;
+        test.each(moduleResolutions)("moduleResolution: %s", (moduleResolution) => {
+          const tsconfigPath = path.join(consumerDirPath, moduleResolution, "tsconfig.json");
+          const extraArgs =
+            consumerVersion.startsWith("6.") && moduleResolution === "node10"
+              ? ["--ignoreDeprecations", "6.0"]
+              : [];
 
-          describe(`consumed with TypeScript ${consumerVersion}`, () => {
-            let consumerDirPath = "";
-
-            beforeAll(async () => {
-              consumerDirPath = path.join(
-                testDirPath,
-                `consumer-${consumerVersion}`,
-              );
-              await fs.mkdir(consumerDirPath);
-              await fs.writeFile(
-                path.join(consumerDirPath, "package.json"),
-                JSON.stringify({
-                  private: true,
-                  dependencies: {
-                    "test-lib": `file:${builtPackageDirPath}`,
-                  },
-                  devDependencies: {
-                    typescript: consumerVersion,
-                  },
-                }),
-              );
-
-              for (const moduleResolution of moduleResolutions) {
-                const fixtureDirPath = path.resolve(
-                  import.meta.dirname,
-                  "typescript",
-                  moduleResolution,
-                );
-                const resolutionDirPath = path.join(
-                  consumerDirPath,
-                  moduleResolution,
-                );
-                await fs.mkdir(resolutionDirPath);
-                await Promise.all([
-                  fs.copyFile(
-                    path.join(fixtureDirPath, "index.ts"),
-                    path.join(resolutionDirPath, "index.ts"),
-                  ),
-                  fs.copyFile(
-                    path.join(fixtureDirPath, "tsconfig.json"),
-                    path.join(resolutionDirPath, "tsconfig.json"),
-                  ),
-                ]);
-
-                if (moduleResolution.startsWith("node16")) {
-                  await fs.writeFile(
-                    path.join(resolutionDirPath, "package.json"),
-                    JSON.stringify({
-                      type:
-                        moduleResolution === "node16es" ? "module" : "commonjs",
-                    }),
-                  );
-                }
-              }
-
-              $.sync`pnpm --dir ${consumerDirPath} install --silent --ignore-workspace --lockfile=false`;
-            }, 60_000);
-
-            test.each(moduleResolutions)(
-              "moduleResolution: %s",
-              (moduleResolution) => {
-                const tsconfigPath = path.join(
-                  consumerDirPath,
-                  moduleResolution,
-                  "tsconfig.json",
-                );
-                const extraArgs =
-                  consumerVersion.startsWith("6.") &&
-                  moduleResolution === "node10"
-                    ? ["--ignoreDeprecations", "6.0"]
-                    : [];
-
-                expect(
-                  $.sync`pnpm --dir ${consumerDirPath} --silent exec tsc --project ${tsconfigPath} ${extraArgs}`.text(),
-                ).toBe("");
-              },
-            );
-          });
-        }
+          expect(
+            $.sync`pnpm --dir ${consumerDirPath} --silent exec tsc --project ${tsconfigPath} ${extraArgs}`.text(),
+          ).toBe("");
+        });
       });
     }
   });

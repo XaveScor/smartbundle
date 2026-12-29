@@ -42,7 +42,7 @@ describe("skill command", () => {
     expect(skill).toContain("`exports`");
     expect(skill).toContain("`files`");
     expect(skill).toContain("`bin`");
-    expect(skill).toContain("@typescript/typescript6");
+    expect(skill).toContain("typescript@~7.1.2");
     expect(skill).toContain("@babel/core@^7.26.0 || ^8.0.0");
     expect(skill).toContain("@types/react");
     expect(skill).toContain("mergeConfig()");

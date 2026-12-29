@@ -6,8 +6,7 @@ Ensure that all tests and fixture projects comply with SmartBundle's rules as de
 
 - Each fixture's package.json must include `"private": true` and `"type": "module"` and **must not** include generated fields such as `main`, `module`, or `types`. The standard `files` field is supported for raw files.
 - For TypeScript fixtures, ensure the tsconfig.json has `"verbatimModuleSyntax": true`.
-- SmartBundle supports `typescript@>=5.0.0 <8.0.0`; TypeScript 7 fixtures must also install `@typescript/typescript6`.
-- Generic TypeScript fixtures should use the root TypeScript 6 version. Version-specific compatibility tests must install exact versions in isolated temporary projects.
+- Build fixtures use the root TypeScript 7.1 version. TypeScript 5, 6 and 7 compatibility tests install exact consumer versions in isolated temporary projects.
 - Do not disable logging in tests.
 
 You are an expert test writer using Vitest along with the "vitest-directory-snapshot" package. Create tests for a build system that calls an asynchronous function `run` (imported from `./index.js`) with parameters such as `sourceDir`, `outputDir`, and optionally `packagePath`. The tests should use the `test` function from "vitest-directory-snapshot" to compare the generated output directory (`tmpDir`) with a snapshot.
@@ -50,7 +49,7 @@ You are an expert test writer using Vitest along with the "vitest-directory-snap
      });
      expect(res.error).toBeTruthy();
      expect(res.errors[0]).toMatchInlineSnapshot(
-       `"SmartBundle found a .ts entrypoint but requires \"typescript@>=5.0.0 <8.0.0\" to build .d.ts files. Please install it with \`npm install --save-dev \"typescript@>=5.0.0 <8.0.0\"\`. TypeScript 7 projects must also install \"@typescript/typescript6\"."`,
+       `"SmartBundle requires a local "typescript@~7.1.2" to build .d.ts files. Install it with \`npm install --save-dev "typescript@~7.1.2"\`."`,
      );
      ```
 

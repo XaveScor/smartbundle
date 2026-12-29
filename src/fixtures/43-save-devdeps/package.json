@@ -6,6 +6,6 @@
   "exports": "./entrypoint.ts",
   "devDependencies": {
     "test": "0.6.0",
-    "typescript": "^6.0.3"
+    "typescript": "7.1.2"
   }
 }

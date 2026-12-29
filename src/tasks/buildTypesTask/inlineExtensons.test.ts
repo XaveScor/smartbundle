@@ -1,9 +1,35 @@
-import { describe, test, expect } from "vitest";
-import { type FileExists, inlineExtensionsCjs, inlineExtensionsMjs } from "./inlineExtensions.js";
-import { loadTypescriptApi } from "../../detectModules.js";
-import { createRequire } from "node:module";
+import { afterAll, describe, test, expect } from "vitest";
+import { API } from "typescript/sync";
+import * as ast from "typescript/ast";
+import * as syntax from "typescript/ast/is";
+import {
+  type DeclarationExtension,
+  type FileExists,
+  collectModuleSpecifiers,
+  inlineExtensions,
+} from "./inlineExtensions.js";
 
-const { ts } = loadTypescriptApi(createRequire(import.meta.url));
+const ts = new API();
+afterAll(() => ts.close());
+
+function inlineWithExtension(
+  api: API,
+  input: string,
+  extension: DeclarationExtension,
+  fileExists: FileExists,
+) {
+  using file = api.createSourceFile(`test${extension}`, input);
+  const specifiers = collectModuleSpecifiers(file.sourceFile, { ast, syntax });
+  return inlineExtensions(input, specifiers, extension, fileExists).content;
+}
+
+function inlineExtensionsMjs(api: API, input: string, fileExists: FileExists) {
+  return inlineWithExtension(api, input, ".d.mts", fileExists);
+}
+
+function inlineExtensionsCjs(api: API, input: string, fileExists: FileExists) {
+  return inlineWithExtension(api, input, ".d.ts", fileExists);
+}
 
 const inputExts = [".js", ".mjs", ".cjs"];
 

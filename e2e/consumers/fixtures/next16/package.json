@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "next": "16.5.3",
+    "playwright": "1.64.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

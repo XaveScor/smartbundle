@@ -150,7 +150,7 @@ function createPackageJsonSchema(sourceDir: string, outputDir?: string) {
   });
 
   // Add custom logic so that at least one of exports or bin is provided
-  return schema.superRefine((data, ctx) => {
+  const validated = schema.superRefine((data, ctx) => {
     if (!data.exports && !data.bin) {
       ctx.addIssue({
         code: "custom",
@@ -159,6 +159,9 @@ function createPackageJsonSchema(sourceDir: string, outputDir?: string) {
       });
     }
   });
+
+  // Keep the unexpanded subpaths for diagnostics alongside the resolved build entries.
+  return validated.transform(({ exports: resolved, ...fields }) => ({ ...fields, ...resolved }));
 }
 type PackageJsonSchema = ReturnType<typeof createPackageJsonSchema>;
 

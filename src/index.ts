@@ -124,7 +124,7 @@ export async function run(args: BuildArgs): Promise<RunResult> {
       for (const { formats, entries } of builds) {
         if (entries.size === 0 && !packageJson.bin?.size) continue;
         const { viteConfig } = createViteConfig({ dirs, packageJson, modules, formats, entries });
-        buildOutput.push(...(await viteTask({ viteConfig })));
+        buildOutput.push(...(await viteTask({ viteConfig, dirs, packageJson })));
       }
       const compiled = await jsFilesTask({
         buildOutput,

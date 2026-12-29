@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect } from "vitest";
 import { build } from "vite";
+import { runBuildCommand } from "./cli/build.js";
 import { run } from "./index.js";
 import { test } from "./test-utils.js";
 
@@ -194,6 +195,160 @@ test("selects conditional wildcard exports and builds explicit import and requir
       output: [expect.objectContaining({ code: expect.stringContaining('"browser"') })],
     }),
   ]);
+});
+
+async function expectTopLevelAwaitError(paths: Parameters<typeof run>[0]) {
+  const result = await run(paths);
+  if (!result.error) throw new Error("Expected the CommonJS build to fail");
+  expect(result.errors).toHaveLength(1);
+  const message = String(result.errors[0]);
+  expect(message).toContain("Top-level await is not supported in CommonJS");
+  expect(message).toContain('the "import" condition');
+  const example = JSON.parse(message.slice(message.indexOf("\n{")));
+  return { message, example };
+}
+
+test("suggests a working import-only entry for top-level await in a dual-format entry", async ({
+  tmpDir,
+}) => {
+  const shared = 'export async function load() { return await Promise.resolve("shared"); }';
+  const init = 'export const value = await Promise.resolve("initialized");';
+  const paths = await project(
+    tmpDir,
+    { exports: "./src/main.js" },
+    { "src/main.js": `${shared}\n${init}` },
+  );
+  const manifestPath = join(paths.sourceDir, "package.json");
+  const original = await readFile(manifestPath, "utf8");
+  const { message, example } = await expectTopLevelAwaitError(paths);
+  expect(message).toContain("./src/main.js:2:22");
+  expect(message).toContain("await Promise.resolve");
+  expect(message).toContain("package.json");
+  expect(await readFile(manifestPath, "utf8")).toBe(original);
+
+  expect(example).toEqual({
+    name: packageName,
+    exports: { ".": "./src/main.js", "./async": { import: "./src/async.js" } },
+  });
+  await writeFiles(paths.sourceDir, {
+    "package.json": JSON.stringify({ ...JSON.parse(original), ...example }),
+    "src/main.js": shared,
+    [example.exports["./async"].import]: init,
+  });
+  expect(await run(paths)).toEqual({ error: false });
+  const cwd = await consumer(tmpDir, paths.outputDir);
+  expect(
+    await runNode(cwd, "commonjs", `require("example-library").load().then(console.log)`),
+  ).toBe("shared");
+  expect(
+    await runNode(
+      cwd,
+      "module",
+      `import { value } from "example-library/async"; console.log(value)`,
+    ),
+  ).toBe("initialized");
+  await expect(runNode(cwd, "commonjs", `require("example-library/async")`)).rejects.toThrow(
+    "ERR_PACKAGE_PATH_NOT_EXPORTED",
+  );
+});
+
+test("reports transitive awaits once with the selected package's original exports and a free path", async ({
+  tmpDir,
+}) => {
+  const exports = {
+    ".": { node: { import: "./modern.js", require: "./lib/main.ts" }, default: "./shared.js" },
+    "./async": "./shared.js",
+    "./tools/*": "./tools/*.js",
+    "./private": null,
+  };
+  const paths = await project(
+    tmpDir,
+    { exports: "./shared.js" },
+    {
+      "build.json": JSON.stringify({
+        name: "@scope/custom",
+        version: "1.0.0",
+        private: true,
+        exports,
+        devDependencies: { typescript: "7.1.2" },
+      }),
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { module: "NodeNext", verbatimModuleSyntax: true },
+      }),
+      "shared.js": "export const value = 1;",
+      "tools/a.js": "export {};",
+      "modern.js": "export const value = await Promise.resolve(1);",
+      "lib/main.ts": 'export * from "./init.js";',
+      "lib/init.ts":
+        "await Promise.resolve(1);\nexport const value: number = await Promise.resolve(2);",
+      "lib/async-2.ts": "export {};",
+    },
+  );
+  const modulesDir = join(paths.sourceDir, "node_modules");
+  await mkdir(modulesDir);
+  await symlink(typescript, join(modulesDir, "typescript"), "junction");
+  const { message, example } = await expectTopLevelAwaitError({
+    ...paths,
+    packagePath: "./build.json",
+  });
+  expect(message).toContain("./lib/init.ts:1:");
+  expect(message).toContain("./lib/init.ts:2:");
+  expect(message).toContain("await Promise.resolve(1)");
+  expect(message).toContain("await Promise.resolve(2)");
+  expect(message).not.toContain("./modern.js:");
+  expect(message).toContain("build.json");
+  expect(example).toEqual({
+    name: "@scope/custom",
+    exports: { ...exports, "./async-3": { import: "./lib/async-3.ts" } },
+  });
+});
+
+test("CLI reports top-level for await in a require branch and preserves root conditions", async ({
+  tmpDir,
+}) => {
+  const exports = { import: "./modern.js", require: "./common.js" };
+  const paths = await project(
+    tmpDir,
+    { exports },
+    {
+      "modern.js": "export {};",
+      "common.js": "for await (const item of []) console.log(item);",
+    },
+  );
+  const errors: string[] = [];
+  const code = await runBuildCommand(
+    { ...paths, _: ["build"], $0: "smartbundle" },
+    { writeError: (text) => errors.push(text) },
+  );
+  expect(code).toBe(1);
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toContain("./common.js:");
+  expect(errors[0]).toContain(
+    JSON.stringify(
+      { name: packageName, exports: { ".": exports, "./async": { import: "./async.js" } } },
+      null,
+      2,
+    ),
+  );
+});
+
+test("the suggested async file stays out of CommonJS even when matched by a wildcard", async ({
+  tmpDir,
+}) => {
+  const exports = { "./tools/*": "./src/tools/*.js" };
+  const init = "export const value = await Promise.resolve(1);";
+  const paths = await project(tmpDir, { exports }, { "src/tools/a.js": init });
+  const { example } = await expectTopLevelAwaitError(paths);
+  expect(example.exports).toEqual({
+    ...exports,
+    "./tools/async": { import: "./src/tools/async.js" },
+  });
+  await writeFiles(paths.sourceDir, {
+    "package.json": JSON.stringify({ ...example, version: "1.0.0", type: "module", private: true }),
+    "src/tools/a.js": "export {};",
+    [example.exports["./tools/async"].import]: init,
+  });
+  expect(await run(paths)).toEqual({ error: false });
 });
 
 test("rewrites TypeScript and package aliases in JS and format-specific declarations", async ({

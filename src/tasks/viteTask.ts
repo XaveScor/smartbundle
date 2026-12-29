@@ -3,9 +3,14 @@ import { errors } from "../errors.js";
 import { okLog } from "../log.js";
 import { BuildError } from "../error.js";
 import { PrettyError } from "../PrettyErrors.js";
+import type { PackageJson } from "../packageJson.js";
+import type { Dirs } from "../resolveDirs.js";
+import { formatTopLevelAwaitError } from "./topLevelAwaitError.js";
 
 type ViteTaskParams = {
   viteConfig: UserConfig;
+  dirs: Dirs;
+  packageJson: PackageJson;
 };
 
 type BuildSuccess = {
@@ -19,13 +24,7 @@ type BuildErrorType = {
 
 type BuildResult = BuildSuccess | BuildErrorType;
 
-type NestedBuildError = Error & {
-  frame?: string;
-  loc?: { column?: number; file?: string; line?: number };
-  plugin?: string;
-};
-
-function formatBuildError(error: NestedBuildError) {
+function formatBuildError(error: Rolldown.RolldownError) {
   const details = [`${error.plugin ? `[${error.plugin}] ` : ""}${error.message}`];
   if (error.loc) {
     const position = [error.loc.line, error.loc.column].filter((value) => value != null).join(":");
@@ -37,7 +36,7 @@ function formatBuildError(error: NestedBuildError) {
   return details.join("\n");
 }
 
-async function buildVite({ viteConfig }: ViteTaskParams): Promise<BuildResult> {
+async function buildVite({ viteConfig, dirs, packageJson }: ViteTaskParams): Promise<BuildResult> {
   try {
     const result = await build(viteConfig);
     if (!Array.isArray(result) && !("output" in result)) {
@@ -60,21 +59,23 @@ async function buildVite({ viteConfig }: ViteTaskParams): Promise<BuildResult> {
       };
     }
     if (e instanceof Error) {
-      const nestedErrors = (e as Error & { errors?: unknown[] }).errors;
-      if (
-        nestedErrors &&
-        nestedErrors.length > 0 &&
-        nestedErrors.every((error) => error instanceof Error)
-      ) {
-        return {
-          error: true,
-          errors: nestedErrors.map((error) => formatBuildError(error as NestedBuildError)),
-        };
+      const nested = (e as Error & { errors?: unknown[] }).errors;
+      const hasNested = nested?.length && nested.every((error) => error instanceof Error);
+      const failures: Rolldown.RolldownError[] = hasNested ? nested : [e];
+      const lib = viteConfig.build?.lib;
+      const messages: string[] = [];
+      const topLevelAwaits: Rolldown.RolldownError[] = [];
+      for (const error of failures) {
+        if (lib && lib.formats?.includes("cjs") && error.code === "INVALID_TLA_FORMAT") {
+          topLevelAwaits.push(error);
+        } else {
+          messages.push(hasNested ? formatBuildError(error) : error.message);
+        }
       }
-      return {
-        error: true,
-        errors: [e.message],
-      };
+      if (topLevelAwaits.length) {
+        messages.push(await formatTopLevelAwaitError(topLevelAwaits, dirs, packageJson));
+      }
+      return { error: true, errors: messages };
     }
   }
   return {
@@ -83,8 +84,8 @@ async function buildVite({ viteConfig }: ViteTaskParams): Promise<BuildResult> {
   };
 }
 
-export async function viteTask({ viteConfig }: ViteTaskParams) {
-  const outputs = await buildVite({ viteConfig });
+export async function viteTask(params: ViteTaskParams) {
+  const outputs = await buildVite(params);
   if (outputs.error) {
     throw outputs.errors.map((e) => (e instanceof PrettyError ? e : new BuildError(e)));
   }

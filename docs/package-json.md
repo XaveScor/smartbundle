@@ -229,12 +229,15 @@ Use ordered conditions to publish different implementations under the same impor
       },
       "default": "./src/index.ts"
     },
+    "./async": { "import": "./src/async.ts" },
     "./schema": "./assets/schema.json"
   }
 }
 ```
 
 SmartBundle preserves the order and nesting of the conditions. A code target under `import` is built as ESM; one under `require` is built as CommonJS. Other code targets get both formats. TypeScript outputs get matching declarations for each format. Use `null` to block a condition and a `types` condition to reference handwritten declarations when needed. Array fallback targets are not supported.
+
+CommonJS does not support top-level `await`. Move asynchronous initialization to an entry point such as `./async` above and expose it only through `import`. Make sure no CommonJS entry point imports or re-exports that module, even indirectly. If the build fails, SmartBundle shows the location and suggests an `exports` configuration based on your package.
 
 Node.js, TypeScript, and consumer bundlers decide which conditions apply. Legacy consumers that don't read `exports` use the `import`, `require`, and `default` branches when available.
 

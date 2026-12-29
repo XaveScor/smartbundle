@@ -20,7 +20,7 @@ export function isInside(baseDir: string, filePath: string) {
   );
 }
 
-function isPackagePath(path: string) {
+export function isPackagePath(path: string) {
   return (
     path.startsWith("./") &&
     !/[\\%*]/.test(path) &&
@@ -58,6 +58,24 @@ function matchWildcard(path: string, { prefix, suffix }: NonNullable<ReturnType<
   }
 }
 
+export function matchingWildcardSubpaths(
+  sourceExports: Record<string, ExportTarget>,
+  file: string,
+) {
+  const subpaths = new Set<string>();
+  for (const [key, target] of Object.entries(sourceExports)) {
+    if (!key.includes("*")) continue;
+    for (const branch of exportFiles(target)) {
+      const pattern = wildcard(branch);
+      const capture = pattern && matchWildcard(file, pattern);
+      if (!capture) continue;
+      const subpath = key.replace("*", () => capture);
+      if (isExportKey(subpath)) subpaths.add(subpath);
+    }
+  }
+  return subpaths;
+}
+
 function replaceWildcard(target: ExportTarget, capture: string): ExportTarget {
   if (typeof target === "string") return target.replace("*", () => capture);
   if (target === null) return null;
@@ -83,13 +101,13 @@ export async function resolvePackageExports(
   input: ExportTarget,
   sourceDir: string,
   outputDir?: string,
-): Promise<ExportMap> {
+): Promise<{ sourceExports: Record<string, ExportTarget>; exports: ExportMap }> {
   const sourceExports =
     input !== null &&
     typeof input === "object" &&
     Object.keys(input).some((key) => key.startsWith("."))
-      ? Object.entries(input)
-      : [[".", input] as const];
+      ? input
+      : { ".": input };
   const realSourceDir = await realpath(sourceDir);
   const outRelative =
     outputDir && isInside(sourceDir, outputDir)
@@ -100,7 +118,7 @@ export async function resolvePackageExports(
   const matches = new Set<string>();
   const filesByDirectory = new Map<string, string[]>();
 
-  for (const [key, target] of sourceExports) {
+  for (const [key, target] of Object.entries(sourceExports)) {
     validateConditions(target);
     if (isExportKey(key)) {
       exact.set(key, target);
@@ -178,5 +196,5 @@ export async function resolvePackageExports(
       throw new BuildError(`${errors.exportsInvalid} Missing or invalid export target "${file}".`);
     }
   }
-  return targets;
+  return { sourceExports, exports: targets };
 }

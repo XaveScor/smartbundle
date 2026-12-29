@@ -1,0 +1,1 @@
+{"version":3,"file":"js.mjs","names":[],"sources":["src/fixtures/react-modern-transform/js.js"],"sourcesContent":["export const Component = (props) => <div>js</div>;\n"],"mappings":";;AAAA,IAAa,aAAa,UAAU,oBAAC,OAAD,EAAA,UAAK,KAAO,CAAA"}

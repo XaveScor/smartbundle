@@ -1,0 +1,1 @@
+{"version":3,"file":"reexports.mjs","names":[],"sources":["src/fixtures/84-vscode-typings-resolve/reexports.ts"],"sourcesContent":["export { a } from \"./export\";\n\nexport default import(\"./export\");\n"],"mappings":";;AAEA,IAAA,oBAAe,OAAO"}

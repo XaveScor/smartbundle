@@ -1,0 +1,1 @@
+{"version":3,"file":"node.mjs","names":[],"sources":["src/fixtures/external-deps/node.mjs"],"sourcesContent":["import * as all from \"node:fs\";\n\nconsole.log(all);\n"],"mappings":";;AAEA,QAAQ,IAAI,GAAG"}

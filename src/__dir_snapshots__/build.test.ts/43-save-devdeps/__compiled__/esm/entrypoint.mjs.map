@@ -1,0 +1,1 @@
+{"version":3,"file":"entrypoint.mjs","names":[],"sources":["src/fixtures/43-save-devdeps/entrypoint.ts"],"sourcesContent":["console.log(1);\n"],"mappings":";AAAA,QAAQ,IAAI,CAAC"}

@@ -1,0 +1,1 @@
+{"version":3,"file":"entrypoint.mjs","names":[],"sources":["src/fixtures/34-deep-structure/level1/entrypoint.ts"],"sourcesContent":["import { a } from \"./level2/a.js\";\n\nexport default () => {\n  console.log(a);\n};\n"],"mappings":";AAEA,IAAA,2BAAqB;CACnB,QAAQ,IAAA,CAAK;AACf"}

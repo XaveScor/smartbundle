@@ -7,6 +7,7 @@ const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const projects = [
   ["3.2.7", "smartbundle-vitest-3-2-7"],
   ["4.1.10", "smartbundle-vitest-4-1-10"],
+  ["5.1.2", "smartbundle-vitest-5-1-2"],
 ];
 
 function run(command, args, cwd = projectRoot) {

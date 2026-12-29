@@ -1,7 +1,7 @@
 import { describe, expect } from "vitest";
 import { run } from "./index.js";
 import { $ } from "zx";
-import { test } from "./test-utils.js";
+import { expectBuildSnapshot, test } from "./test-utils.js";
 import { disableLog } from "./log.js";
 import { errors } from "./errors.js";
 import { mkdir, rm, symlink } from "node:fs/promises";
@@ -14,58 +14,58 @@ const execFileAsync = promisify(execFile);
 disableLog();
 
 describe("build", () => {
-  test("simple-build", async ({ tmpDir }: { tmpDir: string }) => {
+  test("simple-build", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/simple-build",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "simple-build");
   });
 
-  test("es-js-import", async ({ tmpDir }: { tmpDir: string }) => {
+  test("es-js-import", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/es-js-import",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "es-js-import");
   });
 
-  test("ts-import", async ({ tmpDir }: { tmpDir: string }) => {
+  test("ts-import", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/ts-import",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "ts-import");
   });
 
-  test("deep-structure", async ({ tmpDir }: { tmpDir: string }) => {
+  test("deep-structure", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/deep-structure",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "deep-structure");
   });
 
-  test("simple-bin-build", async ({ tmpDir }: { tmpDir: string }) => {
+  test("simple-bin-build", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/simple-bin-build",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "simple-bin-build");
   });
 
   describe("external-deps", () => {
-    test("dependencies", async ({ tmpDir }: { tmpDir: string }) => {
+    test("dependencies", async ({ tmpDir }) => {
       const res = await run({
         outputDir: tmpDir,
         sourceDir: "./src/fixtures/external-deps",
@@ -73,10 +73,10 @@ describe("build", () => {
       });
 
       expect(res.error).toBeFalsy();
-      expect(tmpDir).toMatchDirSnapshot();
+      await expectBuildSnapshot(tmpDir, "external-dependencies");
     });
 
-    test("node packages", async ({ tmpDir }: { tmpDir: string }) => {
+    test("node packages", async ({ tmpDir }) => {
       const res = await run({
         outputDir: tmpDir,
         sourceDir: "./src/fixtures/external-deps",
@@ -84,48 +84,48 @@ describe("build", () => {
       });
 
       expect(res.error).toBeFalsy();
-      expect(tmpDir).toMatchDirSnapshot();
+      await expectBuildSnapshot(tmpDir, "external-node-packages");
     });
   });
 
-  test("export-default", async ({ tmpDir }: { tmpDir: string }) => {
+  test("export-default", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/export-default",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "export-default");
   });
 
-  test("3-exports-object", async ({ tmpDir }: { tmpDir: string }) => {
+  test("3-exports-object", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/3-exports-object",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "3-exports-object");
   });
 
-  test("114-license", async ({ tmpDir }: { tmpDir: string }) => {
+  test("114-license", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/114-license",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "114-license");
   });
 
-  test("raw assets", async ({ tmpDir }: { tmpDir: string }) => {
+  test("raw assets", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/raw-assets",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "raw-assets");
 
     const consumerDir = join(tmpDir, "..", `${basename(tmpDir)}-consumer`);
     const nodeModulesDir = join(consumerDir, "node_modules");
@@ -144,14 +144,14 @@ describe("build", () => {
     expect(stdout).toContain("Example skill");
   });
 
-  test("raw-only package", async ({ tmpDir }: { tmpDir: string }) => {
+  test("raw-only package", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/raw-only",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "raw-only-package");
   });
 
   test("fails when TypeScript cannot emit declarations", async ({ tmpDir }) => {
@@ -169,54 +169,54 @@ describe("build", () => {
 });
 
 describe("bugs", () => {
-  test("34-deep-structure", async ({ tmpDir }: { tmpDir: string }) => {
+  test("34-deep-structure", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/34-deep-structure",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "34-deep-structure");
   });
-  test("43-save-devdeps", async ({ tmpDir }: { tmpDir: string }) => {
+  test("43-save-devdeps", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/43-save-devdeps",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "43-save-devdeps");
   });
-  test("37-ignore-deps", async ({ tmpDir }: { tmpDir: string }) => {
+  test("37-ignore-deps", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/37-ignore-deps",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "37-ignore-deps");
   });
-  test("37-ignore-subroutes", async ({ tmpDir }: { tmpDir: string }) => {
+  test("37-ignore-subroutes", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/37-ignore-subroutes",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "37-ignore-subroutes");
   });
 
-  test("84-vscode-typings-resolve", async ({ tmpDir }: { tmpDir: string }) => {
+  test("84-vscode-typings-resolve", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/84-vscode-typings-resolve",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "84-vscode-typings-resolve");
   });
 
-  test("97-dts-reexports-bundler", async ({ tmpDir }: { tmpDir: string }) => {
+  test("97-dts-reexports-bundler", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/97-dts-reexports-bundler",
@@ -224,30 +224,30 @@ describe("bugs", () => {
 
     expect(res.error).toBeFalsy();
 
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "97-dts-reexports-bundler");
   });
 
-  test("99-multi-react-dep", async ({ tmpDir }: { tmpDir: string }) => {
+  test("99-multi-react-dep", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/99-multi-react-dep",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "99-multi-react-dep");
   });
 
-  test("101-outDir-ts", async ({ tmpDir }: { tmpDir: string }) => {
+  test("101-outDir-ts", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/101-outDir-ts",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "101-outdir-ts");
   });
 
-  test("4-babel-support", async ({ tmpDir }: { tmpDir: string }) => {
+  test("4-babel-support", async ({ tmpDir }) => {
     const sourceDir = "./src/fixtures/4-babel-support";
 
     $.sync`pnpm install --dir ${sourceDir}`;
@@ -258,7 +258,7 @@ describe("bugs", () => {
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "4-babel-support");
   });
 
   test("179-babel-8-support", async ({ tmpDir }: { tmpDir: string }) => {
@@ -303,24 +303,24 @@ describe("bugs", () => {
     }
   });
 
-  test("122-check-types-deps", async ({ tmpDir }: { tmpDir: string }) => {
+  test("122-check-types-deps", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/122-check-types-deps",
     });
 
     expect(res.error).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "122-check-types-deps");
   });
 
-  test("storybook internal types subpath import", async ({ tmpDir }: { tmpDir: string }) => {
+  test("storybook internal types subpath import", async ({ tmpDir }) => {
     const res = await run({
       outputDir: tmpDir,
       sourceDir: "./src/fixtures/storybook-internal-types-subpath",
     });
 
     expect(res.error, res.error ? String(res.errors[0]) : undefined).toBeFalsy();
-    expect(tmpDir).toMatchDirSnapshot();
+    await expectBuildSnapshot(tmpDir, "storybook-internal-types-subpath-import");
   });
 
   test("136-ts-not-installed", async ({ tmpDir }: { tmpDir: string }) => {
@@ -371,24 +371,24 @@ describe("react", () => {
   });
 
   describe("transform", () => {
-    test("legacy-createElement", async ({ tmpDir }: { tmpDir: string }) => {
+    test("legacy-createElement", async ({ tmpDir }) => {
       const res = await run({
         outputDir: tmpDir,
         sourceDir: "./src/fixtures/react-legacy-transform",
       });
 
       expect(res.error).toBeFalsy();
-      expect(tmpDir).toMatchDirSnapshot();
+      await expectBuildSnapshot(tmpDir, "legacy-create-element");
     });
 
-    test("modern-jsx/runtime", async ({ tmpDir }: { tmpDir: string }) => {
+    test("modern-jsx/runtime", async ({ tmpDir }) => {
       const res = await run({
         outputDir: tmpDir,
         sourceDir: "./src/fixtures/react-modern-transform",
       });
 
       expect(res.error).toBeFalsy();
-      expect(tmpDir).toMatchDirSnapshot();
+      await expectBuildSnapshot(tmpDir, "modern-jsx-runtime");
     });
   });
 });

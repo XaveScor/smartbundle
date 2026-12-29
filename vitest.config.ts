@@ -1,4 +1,5 @@
 import { defineConfig, mergeConfig } from "vitest/config";
+import { directorySnapshots } from "vitest-directory-snapshot/config";
 import { defineViteConfig } from "./src/index.js";
 
 export default defineConfig(async () => {
@@ -6,10 +7,10 @@ export default defineConfig(async () => {
   return mergeConfig(
     viteConfig,
     defineConfig({
+      plugins: [directorySnapshots()],
       test: {
         testTimeout: 20_000,
         globals: true,
-        setupFiles: ["./vitest.setup.ts"],
         coverage: {
           provider: "v8",
           reportsDirectory: "coverage",

@@ -1,9 +1,10 @@
 {
   "include": ["src"],
-  "exclude": ["src/fixtures"],
+  "exclude": ["src/fixtures", "src/__dir_snapshots__"],
   "compilerOptions": {
     "rootDir": ".",
     "target": "ESNext",
+    "types": ["node", "vitest-directory-snapshot/setup"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "esModuleInterop": true,

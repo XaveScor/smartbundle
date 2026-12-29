@@ -1,0 +1,1 @@
+{"version":3,"file":"js.mjs","names":[],"sources":["src/fixtures/react-legacy-transform/js.js"],"sourcesContent":["import React from \"react\";\n\nexport const Component = (props) => <div>js</div>;\n"],"mappings":";;AAEA,IAAa,aAAa,UAAU,sBAAA,cAAC,OAAA,MAAI,IAAO"}
